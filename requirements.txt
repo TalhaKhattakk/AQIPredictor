@@ -1,0 +1,28 @@
+# Core
+pandas>=2.1
+numpy>=1.26
+requests>=2.31
+python-dotenv>=1.0
+pyyaml>=6.0
+scipy>=1.11
+
+# Feature store / registry
+hopsworks>=4.1
+
+# Modelling
+scikit-learn>=1.4
+statsmodels>=0.14
+torch>=2.2
+shap>=0.45
+
+# Agents
+langgraph>=0.2
+groq>=0.9
+
+# Dashboard
+streamlit>=1.38
+plotly>=5.20
+matplotlib>=3.8
+
+# Dev
+pytest>=8.0

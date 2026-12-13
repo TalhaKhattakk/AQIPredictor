@@ -1,0 +1,41 @@
+# AgentWeather configuration (no secrets here — keys go in .env / GitHub Secrets)
+
+city:
+  name: "Lahore"
+  latitude: 31.5204
+  longitude: 74.3587
+  timezone: "Asia/Karachi" # IANA name; data is stored in UTC, shown in local time
+  aqicn_station: "lahore"  # AQICN feed id or "geo:lat;lon"
+
+backfill:
+  start_date: "2024-12-01"
+
+forecast:
+  horizon_hours: 24
+
+metrics:                   # the six forecast targets
+  - aqi
+  - temperature_c
+  - precipitation_mm
+  - rain_probability
+  - humidity_pct
+  - uv_index
+  - wind_speed_ms
+  - wind_direction_deg
+
+hopsworks:
+  feature_group_version: 1
+
+llm:
+  provider: groq
+  primary_model: "llama-3.3-70b-versatile"
+  backup_model: "llama-3.1-8b-instant"
+  max_retries: 2
+  timeout_s: 30
+
+drift:
+  psi_threshold: 0.2
+  ks_pvalue: 0.01
+  model_error_ratio: 1.5
+  window_days: 7
+  retrain_cooldown_hours: 24

@@ -5,7 +5,7 @@ city:
   latitude: 31.5204
   longitude: 74.3587
   timezone: "Asia/Karachi" # IANA name; data is stored in UTC, shown in local time
-  aqicn_station: "lahore"  # AQICN feed id or "geo:lat;lon"
+  aqicn_station: "geo:31.5204;74.3587"  # nearest live station, the "lahore" feed died in Feb 2025
 
 backfill:
   start_date: "2024-12-01"

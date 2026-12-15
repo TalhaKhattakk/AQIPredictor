@@ -1,0 +1,74 @@
+"""Fetch from every source and build the feature table for a time range."""
+
+import logging
+
+import pandas as pd
+
+from . import features
+from .config import get_settings
+from .sources import aqicn, openmeteo, openweather
+from .sources.http import SourceError
+
+log = logging.getLogger(__name__)
+
+
+def _try(name, fetch, *args):
+    try:
+        return fetch(*args)
+    except (SourceError, KeyError) as exc:
+        log.warning("%s unavailable: %s", name, exc)
+        return None
+
+
+def fetch_sources(start, end, live=True):
+    """Raw frames by source name. A source that is down is left out."""
+    settings = get_settings()
+    city = settings.city
+    where = (city.latitude, city.longitude)
+    days = (start.date(), end.date())
+
+    raw = {
+        "openmeteo_weather": _try("Open-Meteo weather", openmeteo.fetch_weather, *where, *days),
+        "openmeteo_air": _try("Open-Meteo air", openmeteo.fetch_air_quality, *where, *days),
+    }
+    key = settings.secret("OPENWEATHER_API_KEY", required=False)
+    if key:
+        raw["openweather_air"] = _try(
+            "OpenWeather air", openweather.fetch_air_pollution, *where, start, end, key)
+        if live:
+            raw["openweather_weather"] = _try(
+                "OpenWeather weather", openweather.fetch_current_weather, *where, key)
+    else:
+        log.warning("OPENWEATHER_API_KEY is not set, skipping OpenWeather")
+    # Open-Meteo also returns hours that have not happened yet
+    return {name: df.loc[start:end] for name, df in raw.items() if df is not None}
+
+
+# Open-Meteo leads for weather because OpenWeather has no free weather history, and
+# training and live data should come from the same place.
+PRIORITY = ["openweather_air", "openmeteo_weather", "openmeteo_air", "openweather_weather"]
+
+
+def build_features(raw, start, end):
+    settings = get_settings()
+    frames = [raw[name] for name in PRIORITY if name in raw]
+    if not frames:
+        raise SourceError("no source returned any data")
+    horizon = settings.section("forecast")["horizon_hours"]
+    return features.build(frames, start, end, settings.city.timezone, horizon)
+
+
+def raw_table(raw):
+    """All raw readings in one table with a source column."""
+    return pd.concat([df.assign(source=name) for name, df in raw.items()]).reset_index()
+
+
+def fetch_station():
+    settings = get_settings()
+    token = settings.secret("AQICN_TOKEN", required=False)
+    if not token:
+        log.warning("AQICN_TOKEN is not set, skipping AQICN")
+        return None
+    city = settings.city
+    return _try("AQICN", aqicn.fetch_station_aqi,
+                city.aqicn_station, city.latitude, city.longitude, token)

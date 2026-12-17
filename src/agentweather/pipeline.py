@@ -46,12 +46,17 @@ def fetch_sources(start, end, live=True):
 
 # Open-Meteo leads for weather because OpenWeather has no free weather history, and
 # training and live data should come from the same place.
-PRIORITY = ["openweather_air", "openmeteo_weather", "openmeteo_air", "openweather_weather"]
+PRIORITY = ["openweather_air", "openmeteo_weather", "openweather_weather"]
 
 
 def build_features(raw, start, end):
     settings = get_settings()
     frames = [raw[name] for name in PRIORITY if name in raw]
+    # The two pollution sources disagree by up to 3x in winter, so they are never mixed.
+    # Gaps in OpenWeather are filled from its own past values instead.
+    if "openweather_air" not in raw and "openmeteo_air" in raw:
+        log.warning("no OpenWeather pollution data, using Open-Meteo for the whole range")
+        frames.append(raw["openmeteo_air"])
     if not frames:
         raise SourceError("no source returned any data")
     horizon = settings.section("forecast")["horizon_hours"]

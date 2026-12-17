@@ -1,0 +1,81 @@
+"""Reading and writing tables in the Hopsworks Feature Store.
+
+Writing needs the hops-deltalake package, which exists for Linux and Mac only. On Windows
+run the scripts from WSL. Reading works everywhere.
+"""
+
+import logging
+import time
+from functools import lru_cache
+
+import pandas as pd
+
+from .config import get_settings
+
+log = logging.getLogger(__name__)
+
+# table name -> (primary key, description). time_id is the hour as a whole number.
+TABLES = {
+    "raw_observations": (["time_id", "source"], "Hourly readings as each API returned them"),
+    "weather_features": (["time_id"], "Cleaned hourly features with 24 hour ahead targets"),
+}
+
+
+@lru_cache(maxsize=1)
+def _project():
+    import hopsworks
+
+    settings = get_settings()
+    return hopsworks.login(
+        project=settings.secret("HOPSWORKS_PROJECT"),
+        api_key_value=settings.secret("HOPSWORKS_API_KEY"),
+    )
+
+
+def _retry(action, what, attempts=3):
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except Exception as exc:
+            if attempt == attempts:
+                raise
+            log.warning("%s failed (%s), trying again", what, type(exc).__name__)
+            time.sleep(10 * attempt)
+
+
+def _version():
+    return get_settings().section("hopsworks")["feature_group_version"]
+
+
+def _table(name):
+    key, description = TABLES[name]
+    return _project().get_feature_store().get_or_create_feature_group(
+        name=name,
+        version=_version(),
+        description=description,
+        primary_key=key,
+        event_time="time",
+        time_travel_format="DELTA",
+        statistics_config=False,
+    )
+
+
+def save(name, df):
+    """Insert rows. Rows with the same key are replaced, so reruns are safe."""
+    if df.index.name == "time":
+        df = df.reset_index()
+    df = df.assign(
+        time=df["time"].astype("datetime64[us, UTC]"),
+        time_id=df["time"].map(lambda t: int(t.timestamp()) // 3600).astype("int64"),
+    )
+    df = df.astype({c: "int64" for c in df.select_dtypes("int32").columns})
+    _retry(lambda: _table(name).insert(df, wait=True), f"saving {name}")
+    log.info("saved %d rows to %s", len(df), name)
+
+
+def load(name):
+    """Whole table, ordered by time."""
+    store = _project().get_feature_store()
+    df = _retry(lambda: store.get_feature_group(name, version=_version()).read(), f"reading {name}")
+    df["time"] = pd.to_datetime(df["time"], utc=True)
+    return df.sort_values("time").drop(columns="time_id").set_index("time")

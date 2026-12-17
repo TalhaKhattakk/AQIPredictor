@@ -10,7 +10,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from agentweather import pipeline  # noqa: E402
+from agentweather import pipeline, store  # noqa: E402
 from agentweather.config import get_settings  # noqa: E402
 
 
@@ -30,6 +30,7 @@ def download(start, end, chunk_days=90):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", default=get_settings().section("backfill")["start_date"])
+    parser.add_argument("--local", action="store_true", help="do not save to Hopsworks")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -40,9 +41,14 @@ def main():
 
     out = ROOT / "data"
     out.mkdir(exist_ok=True)
-    pipeline.raw_table(raw).to_parquet(out / "raw_history.parquet")
+    raw_df = pipeline.raw_table(raw)
+    raw_df.to_parquet(out / "raw_history.parquet")
     df.to_parquet(out / "features_history.parquet")
     logging.info("%d rows, %d columns, %s to %s", *df.shape, df.index[0], df.index[-1])
+
+    if not args.local:
+        store.save("raw_observations", raw_df)
+        store.save("weather_features", df)
 
 
 if __name__ == "__main__":

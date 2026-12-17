@@ -1,0 +1,8 @@
+# What the hourly run needs
+pandas>=2.1
+pyarrow>=15
+numpy>=1.26
+requests>=2.31
+python-dotenv>=1.0
+pyyaml>=6.0
+hopsworks[python]==5.2.*

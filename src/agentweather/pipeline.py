@@ -63,9 +63,14 @@ def build_features(raw, start, end):
     return features.build(frames, start, end, settings.city.timezone, horizon)
 
 
-def raw_table(raw):
+def raw_table(raw, station=None):
     """All raw readings in one table with a source column."""
-    return pd.concat([df.assign(source=name) for name, df in raw.items()]).reset_index()
+    frames = [df.assign(source=name) for name, df in raw.items()]
+    if station:
+        hour = pd.DatetimeIndex([station["time"]], name="time").floor("h")
+        frames.append(pd.DataFrame({"aqicn_aqi": station["aqicn_aqi"], "source": "aqicn"}, index=hour))
+    columns = features.BASE + ["aqicn_aqi", "source"]
+    return pd.concat(frames).reindex(columns=columns).reset_index()
 
 
 def fetch_station():

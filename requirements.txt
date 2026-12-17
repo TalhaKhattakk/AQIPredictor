@@ -1,14 +1,5 @@
-# Core
-pandas>=2.1
-pyarrow>=15
-numpy>=1.26
-requests>=2.31
-python-dotenv>=1.0
-pyyaml>=6.0
+-r requirements-pipeline.txt
 scipy>=1.11
-
-# Feature store / registry
-hopsworks>=4.1
 
 # Modelling
 scikit-learn>=1.4

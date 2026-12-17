@@ -1,0 +1,49 @@
+"""Download past data in chunks and run it through the same feature code as the hourly run."""
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from agentweather import pipeline  # noqa: E402
+from agentweather.config import get_settings  # noqa: E402
+
+
+def download(start, end, chunk_days=90):
+    """Raw frames by source for the whole period."""
+    parts = {}
+    chunk_start = start
+    while chunk_start <= end:
+        chunk_end = min(chunk_start + pd.Timedelta(days=chunk_days) - pd.Timedelta(hours=1), end)
+        logging.info("%s to %s", chunk_start.date(), chunk_end.date())
+        for name, df in pipeline.fetch_sources(chunk_start, chunk_end, live=False).items():
+            parts.setdefault(name, []).append(df)
+        chunk_start = chunk_end + pd.Timedelta(hours=1)
+    return {name: pd.concat(dfs) for name, dfs in parts.items()}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--start", default=get_settings().section("backfill")["start_date"])
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    start = pd.Timestamp(args.start, tz="UTC")
+    end = pd.Timestamp.now(tz="UTC").floor("h")
+    raw = download(start, end)
+    df = pipeline.build_features(raw, start, end)
+
+    out = ROOT / "data"
+    out.mkdir(exist_ok=True)
+    pipeline.raw_table(raw).to_parquet(out / "raw_history.parquet")
+    df.to_parquet(out / "features_history.parquet")
+    logging.info("%d rows, %d columns, %s to %s", *df.shape, df.index[0], df.index[-1])
+
+
+if __name__ == "__main__":
+    main()

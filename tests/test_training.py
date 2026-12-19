@@ -1,0 +1,58 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from agentweather import features
+from agentweather.training import metrics, models
+from agentweather.training.data import OUTPUTS, split, truth
+
+
+@pytest.fixture(scope="module")
+def table():
+    idx = pd.date_range("2026-01-01", periods=24 * 60, freq="h", tz="UTC", name="time")
+    rng = np.random.default_rng(0)
+    raw = pd.DataFrame(rng.uniform(1, 50, (len(idx), len(features.BASE))), index=idx, columns=features.BASE)
+    raw["precipitation_mm"] = np.where(rng.random(len(idx)) < 0.2, 1.0, 0.0)
+    raw["wind_direction_deg"] = rng.uniform(0, 360, len(idx))
+    return features.build([raw], idx[0], idx[-1], "Asia/Karachi")
+
+
+def test_split_is_in_time_order_without_overlapping_targets(table):
+    train, val, test = split(table)
+    day = pd.Timedelta(hours=24)
+    assert train.index[-1] + day < val.index[0]
+    assert val.index[-1] + day < test.index[0]
+    assert len(test) == 14 * 24
+    assert truth(test)["temperature_c"].notna().all()
+
+
+def test_naive_is_the_value_24_hours_earlier(table):
+    predicted = models.Naive().predict(table)
+    row = table.index[10]
+    assert predicted.loc[row, "aqi"] == table.loc[row, "aqi"]
+    assert truth(table).loc[row, "aqi"] == table.loc[row + pd.Timedelta(hours=24), "aqi"]
+    speed = table.loc[row + pd.Timedelta(hours=24), "wind_speed_ms"]
+    assert truth(table).loc[row, "wind_speed_ms"] == pytest.approx(speed)
+
+
+def test_angle_error_wraps_around_north():
+    assert metrics.angle_error(pd.Series([359.0, 10.0]), pd.Series([1.0, 190.0])).tolist() == [2, 180]
+
+
+def test_perfect_forecast_scores_perfectly(table):
+    real = truth(split(table)[2])
+    result = metrics.score(real, real)
+    assert result["rmse"].max() == pytest.approx(0, abs=1e-6)
+    assert result.loc["aqi", "r2"] == 1
+
+
+@pytest.mark.parametrize("model", [models.RidgeModel(), models.ForestModel(trees=5)])
+def test_models_fit_and_stay_in_range(table, model):
+    train, val, _ = split(table)
+    predicted = model.fit(train).predict(val)
+    assert list(predicted.columns) == OUTPUTS
+    assert not any(c.startswith(("target_", "imputed_")) for c in model.columns)
+    assert predicted.notna().all().all()
+    assert predicted["rain_probability"].between(0, 1).all()
+    assert predicted["aqi"].between(0, 500).all()
+    metrics.score(truth(val), predicted)

@@ -51,14 +51,14 @@ PRIORITY = ["openweather_air", "openmeteo_weather", "openweather_weather"]
 
 def build_features(raw, start, end):
     settings = get_settings()
+    # The two pollution sources disagree by up to 3x in winter, so Open-Meteo is never used
+    # in place of OpenWeather. Without OpenWeather the run stops rather than saving wrong AQI;
+    # the next hourly run fetches the last few days again and fills the hole.
+    if "openweather_air" not in raw:
+        raise SourceError("no OpenWeather pollution data, nothing saved")
+    if "openmeteo_weather" not in raw:
+        raise SourceError("no Open-Meteo weather data, nothing saved")
     frames = [raw[name] for name in PRIORITY if name in raw]
-    # The two pollution sources disagree by up to 3x in winter, so they are never mixed.
-    # Gaps in OpenWeather are filled from its own past values instead.
-    if "openweather_air" not in raw and "openmeteo_air" in raw:
-        log.warning("no OpenWeather pollution data, using Open-Meteo for the whole range")
-        frames.append(raw["openmeteo_air"])
-    if not frames:
-        raise SourceError("no source returned any data")
     horizon = settings.section("forecast")["horizon_hours"]
     return features.build(frames, start, end, settings.city.timezone, horizon)
 

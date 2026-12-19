@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from agentweather import features, pipeline
 
@@ -21,8 +22,8 @@ def test_pollution_sources_are_not_mixed():
     assert df["imputed_pm2_5"].sum() == 10
 
 
-def test_openmeteo_is_used_when_openweather_is_down():
+def test_stops_when_openweather_is_down():
     idx, raw = frames()
     del raw["openweather_air"]
-    df = pipeline.build_features(raw, idx[0], idx[-1])
-    assert (df["pm2_5"] == 100).all()
+    with pytest.raises(pipeline.SourceError):
+        pipeline.build_features(raw, idx[0], idx[-1])

@@ -15,6 +15,8 @@ groq>=0.9
 streamlit>=1.38
 plotly>=5.20
 matplotlib>=3.8
+seaborn>=0.13
 
 # Dev
 pytest>=8.0
+jupyter>=1.0

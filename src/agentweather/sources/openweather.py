@@ -26,23 +26,34 @@ def fetch_current_weather(lat, lon, api_key):
     return pd.DataFrame(row, index=pd.DatetimeIndex([hour], name="time")).astype(float)
 
 
-def fetch_air_pollution(lat, lon, start, end, api_key):
-    """Hourly pollutant concentrations in ug/m3 between two UTC timestamps."""
-    data = get_json(
-        AIR_HISTORY_URL,
-        {
-            "lat": lat,
-            "lon": lon,
-            "start": int(start.timestamp()),
-            "end": int(end.timestamp()),
-            "appid": api_key,
-        },
-    )
-    if not data.get("list"):
+def fetch_air_pollution(lat, lon, start, end, api_key, piece=pd.Timedelta(days=2)):
+    """Hourly pollutant concentrations in ug/m3 between two UTC timestamps.
+
+    Asked for in 2-day pieces: longer requests often time out on OpenWeather's side.
+    """
+    items = []
+    piece_start = start
+    while piece_start <= end:
+        piece_end = min(piece_start + piece, end)
+        data = get_json(
+            AIR_HISTORY_URL,
+            {
+                "lat": lat,
+                "lon": lon,
+                "start": int(piece_start.timestamp()),
+                "end": int(piece_end.timestamp()),
+                "appid": api_key,
+            },
+            timeout=60,
+        )
+        items += data.get("list", [])
+        piece_start = piece_end + pd.Timedelta(hours=1)
+    if not items:
         raise SourceError("OpenWeather returned no air pollution data")
-    df = pd.DataFrame([item["components"] for item in data["list"]])[POLLUTANTS]
-    df.index = pd.to_datetime([item["dt"] for item in data["list"]], unit="s", utc=True).floor("h")
+
+    df = pd.DataFrame([item["components"] for item in items])[POLLUTANTS]
+    df.index = pd.to_datetime([item["dt"] for item in items], unit="s", utc=True).floor("h")
     df.index.name = "time"
     # bad readings come back as negative numbers (-9999)
     df = df.astype(float).where(lambda x: x >= 0)
-    return df[~df.index.duplicated(keep="last")]
+    return df[~df.index.duplicated(keep="last")].sort_index()

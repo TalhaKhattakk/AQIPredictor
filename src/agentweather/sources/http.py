@@ -7,7 +7,7 @@ class SourceError(RuntimeError):
     """An API could not give us usable data."""
 
 
-def get_json(url, params=None, retries=3, timeout=30):
+def get_json(url, params=None, timeout=30, retries=3):
     """GET with retries. Errors never include the query string, since it can hold an API key."""
     reason = "unknown error"
     for attempt in range(retries):

@@ -2,7 +2,9 @@ from datetime import datetime, timezone
 
 import pytest
 
-from agentweather.sources import aqicn, http
+import pandas as pd
+
+from agentweather.sources import aqicn, http, openweather
 from agentweather.sources.http import SourceError
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
@@ -36,3 +38,18 @@ def test_errors_do_not_leak_the_key(monkeypatch):
     with pytest.raises(SourceError) as err:
         http.get_json("https://example.com", {"appid": "secret123"})
     assert "secret123" not in str(err.value) and "401" in str(err.value)
+
+
+def test_air_pollution_is_fetched_in_pieces(monkeypatch):
+    calls = []
+
+    def fake(url, params, timeout):
+        calls.append((params["start"], params["end"]))
+        hours = range(params["start"], params["end"] + 1, 3600)
+        return {"list": [{"dt": h, "components": dict.fromkeys(openweather.POLLUTANTS, 1.0)} for h in hours]}
+
+    monkeypatch.setattr(openweather, "get_json", fake)
+    start = pd.Timestamp("2026-01-01", tz="UTC")
+    df = openweather.fetch_air_pollution(1, 2, start, start + pd.Timedelta(days=5), "k")
+    assert len(calls) == 3
+    assert len(df) == 5 * 24 + 1 and df.index.is_unique and df.index.is_monotonic_increasing

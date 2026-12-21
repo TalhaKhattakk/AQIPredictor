@@ -20,6 +20,11 @@ def _try(name, fetch, *args):
         return None
 
 
+def required_sources():
+    """A run stops if one of these is missing."""
+    return {get_settings().raw["pollution_source"], "openmeteo_weather"}
+
+
 def fetch_sources(start, end, live=True):
     """Raw frames by source name. A source that is down is left out."""
     settings = get_settings()
@@ -32,33 +37,29 @@ def fetch_sources(start, end, live=True):
         "openmeteo_air": _try("Open-Meteo air", openmeteo.fetch_air_quality, *where, *days),
     }
     key = settings.secret("OPENWEATHER_API_KEY", required=False)
-    if key:
+    if not key:
+        log.warning("OPENWEATHER_API_KEY is not set, skipping OpenWeather")
+    if key and "openweather_air" in required_sources():
         raw["openweather_air"] = _try(
             "OpenWeather air", openweather.fetch_air_pollution, *where, start, end, key)
-        if live:
-            raw["openweather_weather"] = _try(
-                "OpenWeather weather", openweather.fetch_current_weather, *where, key)
-    else:
-        log.warning("OPENWEATHER_API_KEY is not set, skipping OpenWeather")
+    if key and live:
+        raw["openweather_weather"] = _try(
+            "OpenWeather weather", openweather.fetch_current_weather, *where, key)
     # Open-Meteo also returns hours that have not happened yet
     return {name: df.loc[start:end] for name, df in raw.items() if df is not None}
 
 
-# Open-Meteo leads for weather because OpenWeather has no free weather history, and
-# training and live data should come from the same place.
-PRIORITY = ["openweather_air", "openmeteo_weather", "openweather_weather"]
-
-
 def build_features(raw, start, end):
     settings = get_settings()
-    # The two pollution sources disagree by up to 3x in winter, so Open-Meteo is never used
-    # in place of OpenWeather. Without OpenWeather the run stops rather than saving wrong AQI;
-    # the next hourly run fetches the last few days again and fills the hole.
-    if "openweather_air" not in raw:
-        raise SourceError("no OpenWeather pollution data, nothing saved")
-    if "openmeteo_weather" not in raw:
-        raise SourceError("no Open-Meteo weather data, nothing saved")
-    frames = [raw[name] for name in PRIORITY if name in raw]
+    # Swapping in another source here would save wrong AQI values, so stop instead. The next
+    # hourly run fetches the last few days again and fills the hole.
+    missing = required_sources() - set(raw)
+    if missing:
+        raise SourceError(f"no data from {', '.join(sorted(missing))}, nothing saved")
+    # Open-Meteo leads for weather because OpenWeather has no free weather history, and
+    # training and live data should come from the same place.
+    order = [settings.raw["pollution_source"], "openmeteo_weather", "openweather_weather"]
+    frames = [raw[name] for name in order if name in raw]
     horizon = settings.section("forecast")["horizon_hours"]
     return features.build(frames, start, end, settings.city.timezone, horizon)
 

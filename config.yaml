@@ -7,6 +7,10 @@ city:
   timezone: "Asia/Karachi" # IANA name; data is stored in UTC, shown in local time
   aqicn_station: "geo:31.5204;74.3587"  # nearest live station, the "lahore" feed died in Feb 2025
 
+# openmeteo_air or openweather_air. The two differ by up to 3x in winter, so only one is used.
+# After changing it, run the backfill again and retrain.
+pollution_source: openmeteo_air
+
 backfill:
   start_date: "2024-12-01"
 

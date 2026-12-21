@@ -14,7 +14,7 @@ from agentweather import pipeline, store  # noqa: E402
 from agentweather.config import get_settings  # noqa: E402
 
 
-def download(start, end, chunk_days=30):
+def download(start, end, chunk_days=90):
     """Raw frames by source for the whole period. Stops if a source misses a whole chunk."""
     parts = {}
     chunk_start = start
@@ -22,7 +22,7 @@ def download(start, end, chunk_days=30):
         chunk_end = min(chunk_start + pd.Timedelta(days=chunk_days) - pd.Timedelta(hours=1), end)
         logging.info("%s to %s", chunk_start.date(), chunk_end.date())
         got = pipeline.fetch_sources(chunk_start, chunk_end, live=False)
-        lost = {"openweather_air", "openmeteo_weather"} - set(got)
+        lost = pipeline.required_sources() - set(got)
         if lost:
             raise SystemExit(f"{', '.join(sorted(lost))} failed for {chunk_start.date()}, "
                              "nothing saved. Try again later.")

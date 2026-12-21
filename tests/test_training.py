@@ -5,6 +5,7 @@ import pytest
 from agentweather import features
 from agentweather.training import metrics, models
 from agentweather.training.data import OUTPUTS, split, truth
+from agentweather.training.sarimax import SarimaxModel
 
 
 @pytest.fixture(scope="module")
@@ -56,3 +57,18 @@ def test_models_fit_and_stay_in_range(table, model):
     assert predicted["rain_probability"].between(0, 1).all()
     assert predicted["aqi"].between(0, 500).all()
     metrics.score(truth(val), predicted)
+
+
+def test_sarimax_uses_only_what_is_known_at_forecast_time(table):
+    train, val, _ = split(table)
+    model = SarimaxModel(outputs=["aqi", "rain_probability"], jobs=1).fit(train)
+    predicted = model.predict(val, past=table)
+    assert predicted.notna().all().all()
+    assert predicted["rain_probability"].between(0, 1).all()
+
+    cut = val.index[30]
+    changed = table.copy()
+    changed.loc[changed.index > cut, ["aqi", "precipitation_mm", "pressure_hpa"]] = 400.0
+    again = model.predict(changed.loc[val.index], past=changed)
+    pd.testing.assert_frame_equal(predicted.loc[:cut], again.loc[:cut])
+    assert not np.allclose(predicted["aqi"].iloc[31:], again["aqi"].iloc[31:])

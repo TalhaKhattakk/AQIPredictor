@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from agentweather import store  # noqa: E402
 from agentweather.training import metrics, models  # noqa: E402
 from agentweather.training.data import split, truth  # noqa: E402
+from agentweather.training.sarimax import SarimaxModel  # noqa: E402
 
 
 def main():
@@ -32,11 +33,11 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     scores = {"validation": {}, "test": {}}
-    for model in (models.Naive(), models.RidgeModel(), models.ForestModel()):
+    for model in (models.Naive(), models.RidgeModel(), models.ForestModel(), SarimaxModel()):
         started = time.time()
         model.fit(train)
         for name, part in (("validation", val), ("test", test)):
-            scores[name][model.name] = metrics.score(truth(part), model.predict(part))
+            scores[name][model.name] = metrics.score(truth(part), model.predict(part, past=df))
         joblib.dump(model, out / f"{model.name}.joblib", compress=3)
         logging.info("%s done in %.0f s", model.name, time.time() - started)
 

@@ -1,4 +1,4 @@
-"""Naive baseline, Ridge and Random Forest. All share fit(df) and predict(df)."""
+"""Naive baseline, Ridge and Random Forest. All models share fit(df) and predict(df, past)."""
 
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
@@ -17,7 +17,8 @@ def clip(predicted):
     """Keep forecasts inside what is physically possible."""
     out = predicted.copy()
     for name, (low, high) in LIMITS.items():
-        out[name] = out[name].clip(low, high)
+        if name in out:
+            out[name] = out[name].clip(low, high)
     return out
 
 
@@ -29,7 +30,7 @@ class Naive:
     def fit(self, df):
         return self
 
-    def predict(self, df):
+    def predict(self, df, past=None):
         out = pd.DataFrame(index=df.index)
         for name in OUTPUTS:
             if name == "rain_probability":
@@ -66,7 +67,7 @@ class PerTarget:
             self.models[name] = model.fit(df.loc[ok, self.columns], y)
         return self
 
-    def predict(self, df):
+    def predict(self, df, past=None):
         X = df[self.columns]
         out = pd.DataFrame(index=df.index)
         for name, model in self.models.items():

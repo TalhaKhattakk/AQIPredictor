@@ -41,7 +41,8 @@ def _hourly(url, lat, lon, start, end, columns, **extra):
         "timezone": "UTC",
         **extra,
     }
-    hourly = get_json(url, params)["hourly"]
+    # long ranges can take a while, and the history API sometimes stalls for a minute
+    hourly = get_json(url, params, timeout=60, retries=5)["hourly"]
     df = pd.DataFrame(hourly)
     df["time"] = pd.to_datetime(df["time"], utc=True)
     return df.set_index("time").rename(columns=columns).astype(float)

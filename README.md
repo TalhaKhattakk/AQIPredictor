@@ -16,6 +16,9 @@ Work in progress.
 3. **Models** – each metric is forecast 24 hours ahead and compared against a naive
    baseline (the value 24 hours earlier). Models tried: Ridge, Random Forest, SARIMAX and
    an LSTM. The data is split by time, and every model is scored with RMSE, MAE and R².
+4. **Model registry** – for each metric the model with the best validation score is used.
+   This bundle is saved to the Hopsworks Model Registry, and a newly trained one replaces it
+   only if it scores better on the same validation data. Training runs every day.
 
 ## Results so far
 
@@ -43,7 +46,7 @@ src/agentweather/     data sources, AQI, features, Hopsworks storage, models
 scripts/              feature_pipeline.py (hourly), backfill.py, train.py, check_setup.py
 notebooks/eda.ipynb   exploratory analysis of the six metrics
 tests/                pytest tests
-.github/workflows/    hourly feature pipeline
+.github/workflows/    hourly feature pipeline, daily training
 ```
 
 ## Setup
@@ -64,6 +67,6 @@ Saving to Hopsworks needs Linux or macOS (or WSL on Windows); GitHub Actions run
 ```
 python scripts/feature_pipeline.py           # last few days, saved to Hopsworks
 python scripts/backfill.py                   # all past data
-python scripts/train.py                      # train and score every model
+python scripts/train.py                      # train, score, and update the registry if better
 python -m pytest                             # tests
 ```

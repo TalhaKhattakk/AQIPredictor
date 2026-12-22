@@ -97,3 +97,43 @@ def test_lstm_uses_only_what_is_known_at_forecast_time(table):
     before = model.predict(val.loc[:cut], past=table)
     after = model.predict(changed.loc[val.index].loc[:cut], past=changed)
     pd.testing.assert_frame_equal(before, after)
+
+
+def test_forecaster_takes_each_metric_from_its_chosen_model(table):
+    from agentweather.training.forecaster import Forecaster
+
+    class Constant:
+        def __init__(self, value):
+            self.value = value
+
+        def predict(self, df, past=None):
+            return pd.DataFrame(self.value, index=df.index, columns=OUTPUTS)
+
+    choice = {m: "a" for m in ["aqi", "temperature_c", "precipitation_mm", "rain_probability",
+                               "humidity_pct", "uv_index", "wind_speed_ms"]}
+    choice["wind_direction_deg"] = "b"
+    forecast = Forecaster(choice, {"a": Constant(1.0), "b": Constant(2.0), "unused": None}).predict(table)
+    assert (forecast["aqi"] == 1.0).all()
+    assert (forecast[["wind_u", "wind_v"]] == 2.0).all().all()
+    with pytest.raises(ValueError):
+        Forecaster({"aqi": "a"}, {"a": Constant(1.0)})
+
+
+def test_best_model_per_metric_ignores_the_baseline():
+    from agentweather.training.forecaster import best_per_metric
+
+    table = pd.DataFrame({"model": ["naive", "ridge", "lstm", "naive", "ridge"],
+                          "metric": ["aqi", "aqi", "aqi", "uv_index", "uv_index"],
+                          "rmse": [1.0, 3.0, 2.0, 0.1, 0.2]})
+    assert best_per_metric(table) == {"aqi": "lstm", "uv_index": "ridge"}
+
+
+def test_new_forecaster_must_beat_the_champion(table):
+    from agentweather.training.forecaster import mean_gain, should_replace
+
+    assert should_replace(5.0, None)
+    assert should_replace(5.0, 4.9)
+    assert not should_replace(5.0, 5.0)
+    assert not should_replace(4.0, 6.0)
+    _, val, _ = split(table)
+    assert mean_gain(models.Naive(), val, table) == pytest.approx(0.0)

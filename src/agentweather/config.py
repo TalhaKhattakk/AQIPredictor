@@ -42,7 +42,8 @@ class Settings:
 
     @staticmethod
     def secret(name: str, required: bool = True) -> str | None:
-        value = os.getenv(name)
+        # pasted keys often pick up a space or line break at the end
+        value = (os.getenv(name) or "").strip() or None
         if required and not value:
             raise RuntimeError(
                 f"Missing environment variable {name}. "
@@ -65,4 +66,4 @@ def get_settings(path: Path = CONFIG_PATH) -> Settings:
 def missing_secrets() -> list[str]:
     """Names of required secrets that are not set (handy for a setup check)."""
     load_dotenv(ROOT / ".env")
-    return [name for name in SECRET_NAMES if not os.getenv(name)]
+    return [name for name in SECRET_NAMES if not (os.getenv(name) or "").strip()]

@@ -32,8 +32,8 @@ hopsworks:
 
 llm:
   provider: groq
-  primary_model: "llama-3.3-70b-versatile"
-  backup_model: "llama-3.1-8b-instant"
+  primary_model: "openai/gpt-oss-120b"
+  backup_model: "openai/gpt-oss-20b"
   max_retries: 2
   timeout_s: 30
 

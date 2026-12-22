@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from agentweather import store  # noqa: E402
 from agentweather.training import metrics, models  # noqa: E402
 from agentweather.training.data import split, truth  # noqa: E402
+from agentweather.training.lstm import LstmModel  # noqa: E402
 from agentweather.training.sarimax import SarimaxModel  # noqa: E402
 
 
@@ -33,7 +34,7 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     scores = {"validation": {}, "test": {}}
-    for model in (models.Naive(), models.RidgeModel(), models.ForestModel(), SarimaxModel()):
+    for model in (models.Naive(), models.RidgeModel(), models.ForestModel(), SarimaxModel(), LstmModel()):
         started = time.time()
         model.fit(train)
         for name, part in (("validation", val), ("test", test)):

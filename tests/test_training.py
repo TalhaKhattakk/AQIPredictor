@@ -7,6 +7,9 @@ from agentweather.training import metrics, models
 from agentweather.training.data import OUTPUTS, split, truth
 from agentweather.training.sarimax import SarimaxModel
 
+torch = pytest.importorskip("torch")
+from agentweather.training.lstm import LstmModel  # noqa: E402
+
 
 @pytest.fixture(scope="module")
 def table():
@@ -72,3 +75,25 @@ def test_sarimax_uses_only_what_is_known_at_forecast_time(table):
     again = model.predict(changed.loc[val.index], past=changed)
     pd.testing.assert_frame_equal(predicted.loc[:cut], again.loc[:cut])
     assert not np.allclose(predicted["aqi"].iloc[31:], again["aqi"].iloc[31:])
+
+
+def test_lstm_fits_and_refuses_rows_without_history(table):
+    train, val, _ = split(table)
+    model = LstmModel(epochs=2).fit(train)
+    predicted = model.predict(val, past=table)
+    assert list(predicted.columns) == OUTPUTS
+    assert predicted.notna().all().all()
+    assert predicted["rain_probability"].between(0, 1).all()
+    with pytest.raises(ValueError):
+        model.predict(val)  # the first rows of val have no 48 hours before them in val alone
+
+
+def test_lstm_uses_only_what_is_known_at_forecast_time(table):
+    train, val, _ = split(table)
+    model = LstmModel(epochs=1).fit(train)
+    cut = val.index[30]
+    changed = table.copy()
+    changed.loc[changed.index > cut, features.BASE] = 400.0
+    before = model.predict(val.loc[:cut], past=table)
+    after = model.predict(changed.loc[val.index].loc[:cut], past=changed)
+    pd.testing.assert_frame_equal(before, after)

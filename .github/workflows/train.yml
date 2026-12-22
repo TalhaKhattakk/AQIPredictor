@@ -1,0 +1,49 @@
+name: Training
+
+on:
+  schedule:
+    - cron: "40 0 * * *"  # daily, 05:40 in Lahore
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why this run was started"
+        default: "manual"
+
+concurrency:
+  group: training
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
+  HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-training.txt
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements-training.txt
+      - name: Check API keys
+        run: python scripts/check_setup.py --hopsworks
+      - name: Train and compare with the current model
+        run: python scripts/train.py
+        env:
+          REASON: ${{ inputs.reason || 'daily' }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: training-results
+          path: |
+            artifacts/scores.csv
+            artifacts/decision.json
+          if-no-files-found: ignore

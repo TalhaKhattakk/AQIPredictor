@@ -8,7 +8,7 @@ pytest.importorskip("langgraph")
 pytest.importorskip("shap")
 
 from agentweather import features
-from agentweather.agents import alert, forecast, graph, llm, rules
+from agentweather.agents import alert, forecast, graph, llm, report, rules
 from agentweather.training import models
 from agentweather.training.data import split
 from agentweather.training.forecaster import Forecaster
@@ -28,7 +28,7 @@ def state():
     train, _, _ = split(table)
     ridge = models.RidgeModel().fit(train)
     return {"features": table, "forecaster": Forecaster(dict.fromkeys(METRICS, "ridge"), {"ridge": ridge}),
-            "model_version": 3, "ledger": None}
+            "model_version": 3, "ledger": None, "now": table.index[-1]}
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +48,8 @@ def test_forecast_covers_the_next_24_hours_for_every_metric(state):
     assert table["time"].max() == last + pd.Timedelta(hours=24)
     assert table["forecast"].notna().all()
     assert all(len(json.loads(d)) == forecast.DRIVERS for d in table["drivers"])
+    assert len(result["new_report"]) == 1  # the LLM is offline in tests, so this is the fixed text
+    assert {c["agent"] for c in result["calls"]} == {"alert_agent", "weather_report_agent"}
 
 
 def test_forecasts_in_the_ledger_are_never_changed(state):
@@ -97,7 +99,7 @@ def test_hazard_facts_use_local_time():
     [hazard] = rules.find_hazards(hours("aqi", [90, 160, 320, 140, 80]))
     assert (hazard["level"], hazard["hours"], hazard["hours_at_level"], hazard["peak_value"]) == (4, 3, 1, 320)
     assert rules.describe(hazard, "Asia/Karachi") == \
-        ("Extreme: unhealthy air around Thu 5 PM, peak AQI 320 at Thu 5 PM. "
+        ("Extreme: unhealthy air around Thursday 5 PM, peak AQI 320 at Thursday 5 PM. "
          "A lower alert level applies to 2 other hours.")
 
 
@@ -147,3 +149,74 @@ def test_ongoing_hazard_is_not_repeated_unless_it_gets_worse():
     assert len(again(260, later)["hazards"]) == 1  # still known, only not announced again
     assert again(350, later)["new_alerts"].iloc[0]["level"] == 4
     assert len(again(260, NOW + pd.Timedelta(hours=13))["new_alerts"]) == 1
+
+
+def full_day(aqi):
+    values = {"aqi": aqi, "temperature_c": 12.4, "precipitation_mm": 0.1, "rain_probability": 0.05,
+              "humidity_pct": 80, "uv_index": 3.2, "wind_speed_ms": 2.0, "wind_direction_deg": 350}
+    return pd.concat([hours(metric, [value] * 24) for metric, value in values.items()], ignore_index=True)
+
+
+def report_state(aqi=80, **extra):
+    table = full_day(aqi)
+    return {"forecast": table, "hazards": rules.find_hazards(table), "new_alerts": pd.DataFrame(), "now": NOW, **extra}
+
+
+def report_reply(**changes):
+    body = ("Expect a calm day with an AQI of 80. Temperatures stay near 12°C and it should stay dry. "
+            "Humidity sits around 80% and the UV index reaches 3. Winds stay light. ") * 2 + "Enjoy the day outside " * 5
+    return json.dumps({"headline": "A calm day ahead", "body": body, **changes})
+
+
+def test_report_covers_all_metrics_in_local_time():
+    facts = report.summarise(full_day(180), "Asia/Karachi")
+    assert facts["air_quality"].startswith("AQI between 180 (unhealthy) at Thursday 3 PM")
+    assert "stay dry" in facts["rain"] and "from the north." in facts["wind"]
+
+
+def test_report_is_written_daily_and_after_a_new_alert():
+    state = report_state()
+    assert report.reason_to_write(state, NOW, "Asia/Karachi") == "daily"
+    written = {**state, "report_log": pd.DataFrame({"time": [NOW - pd.Timedelta(hours=2)]})}
+    assert report.reason_to_write(written, NOW, "Asia/Karachi") is None
+    assert report.reason_to_write(written, NOW + pd.Timedelta(hours=10), "Asia/Karachi") is None  # 1 AM
+    assert report.reason_to_write(written, NOW + pd.Timedelta(hours=15), "Asia/Karachi") == "daily"  # 6 AM
+    alerted = {**written, "new_alerts": pd.DataFrame({"hazard": ["heat"]})}
+    assert report.reason_to_write(alerted, NOW, "Asia/Karachi") == "new alert"
+
+
+def test_no_report_when_the_forecast_is_out_of_date():
+    result = report.run(report_state(now=NOW + pd.Timedelta(days=3)), send=lambda *a: report_reply())
+    assert result["new_report"].empty and result["calls"] == []
+
+
+def test_valid_report_is_used():
+    row = report.run(report_state(), send=lambda *a: report_reply())["new_report"].iloc[0]
+    assert (row["headline"], row["reason"], row["written_by"]) == ("A calm day ahead", "daily", "openai/gpt-oss-120b")
+
+
+@pytest.mark.parametrize("reply, problem", [
+    ("no json", "not JSON"), (report_reply(headline=""), "missing"), (report_reply(body="Too short."), "words"),
+    (report_reply(body="Nice weather today. " * 30), "not covered"),
+    (report_reply(headline="Up to 45 degrees"), "numbers")])
+def test_unusable_reports_fall_back_to_the_fixed_text(reply, problem):
+    result = report.run(report_state(), send=lambda *a: reply, pause=0)
+    row = result["new_report"].iloc[0]
+    assert row["written_by"] == "template" and "AQI between 80" in row["body"]
+    assert all(c["status"] == "invalid" and problem in c["error"] for c in result["calls"])
+
+
+def test_report_must_name_the_alert_level():
+    result = report.run(report_state(aqi=320), send=lambda *a: report_reply(), pause=0)
+    assert "Extreme not mentioned" in result["calls"][0]["error"]
+    assert result["new_report"].iloc[0]["headline"] == "Extreme alert for Lahore: unhealthy air"
+
+
+def test_a_rejected_reply_is_explained_on_the_next_try():
+    seen = []
+    def send(model, system, user, *rest):
+        seen.append(user)
+        return report_reply() if len(seen) > 1 else "no json"
+    result = report.run(report_state(), send=send, pause=0)
+    assert "could not be used: not JSON" in seen[1] and "could not be used" not in seen[0]
+    assert [c["status"] for c in result["calls"]] == ["invalid", "ok"]

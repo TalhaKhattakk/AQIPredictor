@@ -30,20 +30,21 @@ def main():
     if args.local:
         features = pd.read_parquet(ROOT / "data" / "features_history.parquet")
         version, forecaster = 0, joblib.load(ROOT / "artifacts" / "forecaster.joblib")
-        ledger = alert_log = None
+        ledger = alert_log = report_log = None
     else:
         features = store.load("weather_features")
         current = registry.champion()
         if current is None:
             raise SystemExit("No model registered yet. Run scripts/train.py first.")
         version, forecaster = current
-        ledger, alert_log = _earlier("forecast_ledger"), _earlier("alerts")
+        ledger, alert_log, report_log = map(_earlier, ("forecast_ledger", "alerts", "weather_reports"))
 
     result = graph.build().invoke({"features": features, "forecaster": forecaster,
                                    "model_version": version, "ledger": ledger,
-                                   "alert_log": alert_log})
+                                   "alert_log": alert_log, "report_log": report_log})
 
     tables = {"forecast_ledger": result["new_rows"], "alerts": result["new_alerts"],
+              "weather_reports": result["new_report"],
               "agent_calls": pd.DataFrame(result["calls"]), "agent_failures": llm.failures(result["calls"])}
     for name, table in tables.items():
         if table.empty:
@@ -56,6 +57,8 @@ def main():
     print(shown.iloc[::4].round(2).to_string())
     for _, row in result["new_alerts"].iterrows():
         print(f"\n{row['facts']} [{row['written_by']}]\n  {row['public']}")
+    for _, row in result["new_report"].iterrows():
+        print(f"\n{row['headline']} [{row['reason']}, {row['written_by']}]\n{row['body']}")
 
 
 if __name__ == "__main__":

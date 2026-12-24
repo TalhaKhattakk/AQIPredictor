@@ -17,4 +17,6 @@ class State(TypedDict, total=False):
     alert_log: pd.DataFrame   # alerts from earlier runs, None on the first run
     hazards: list             # everything the rules found in the next 24 hours
     new_alerts: pd.DataFrame  # the hazards that were announced in this run
+    report_log: pd.DataFrame  # earlier weather reports, None on the first run
+    new_report: pd.DataFrame  # one row, or empty if today's report is already written
     calls: Annotated[list, operator.add]  # every LLM call, collected from all agents

@@ -19,6 +19,11 @@ Work in progress.
 4. **Model registry** – for each metric the model with the best validation score is used.
    This bundle is saved to the Hopsworks Model Registry, and a newly trained one replaces it
    only if it scores better on the same validation data. Training runs every day.
+5. **Explanations** – SHAP shows which inputs each model relies on, and the strongest inputs
+   are saved with every forecast.
+6. **Agents** – a LangGraph graph runs after each data update. So far the Forecast Agent
+   writes the next 24 hours to a forecast ledger; alerts, the weather report and drift
+   checks are next.
 
 ## Results so far
 
@@ -68,5 +73,7 @@ Saving to Hopsworks needs Linux or macOS (or WSL on Windows); GitHub Actions run
 python scripts/feature_pipeline.py           # last few days, saved to Hopsworks
 python scripts/backfill.py                   # all past data
 python scripts/train.py                      # train, score, and update the registry if better
+python scripts/explain.py                    # SHAP charts for the model in use
+python scripts/run_agents.py                 # run the agents
 python -m pytest                             # tests
 ```

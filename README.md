@@ -24,8 +24,9 @@ Work in progress.
 6. **Agents** – a LangGraph graph runs after each data update. The Forecast
    Agent writes the next 24 hours to a forecast ledger. The Alert Agent checks them against
    fixed hazard rules, and an LLM (Groq) words the warnings for the public, sensitive groups
-   and outdoor workers, with fixed texts if it fails. Every LLM call is logged. The weather
-   report and drift checks are next.
+   and outdoor workers, with fixed texts if it fails. The Weather Report Agent writes a
+   short news-style report every morning and after each new alert. Every LLM call is
+   logged. Drift checks are next.
 
 ## Results so far
 

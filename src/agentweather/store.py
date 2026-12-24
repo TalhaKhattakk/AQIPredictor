@@ -22,6 +22,7 @@ TABLES = {
     "feature_importance": (["time_id", "metric", "feature"], "SHAP importance of the inputs of the model in use"),
     "alerts": (["time_id", "hazard"], "Hazard alerts with a message for each audience"),
     "weather_reports": (["time_id"], "News-style weather reports"),
+    "drift_log": (["time_id", "metric", "drift_type"], "Drift checks: score, threshold and action"),
     "agent_calls": (["call_id"], "Every LLM call: prompt, response, latency and status"),
     "agent_failures": (["call_id"], "LLM calls that failed and what was used instead"),
 }

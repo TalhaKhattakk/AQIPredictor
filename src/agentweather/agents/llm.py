@@ -41,8 +41,15 @@ def failures(calls):
             continue
         rescue = [c["model"] for c in calls if c["agent"] == call["agent"] and c["status"] == "ok"]
         rows.append({k: call[k] for k in ("time", "call_id", "agent", "model", "attempt", "status", "error", "latency_ms")}
-                    | {"handled_by": rescue[-1] if rescue else "template"})
+                    | {"handled_by": rescue[-1] if rescue else "skipped" if call["status"] == "crash" else "template"})
     return pd.DataFrame(rows)
+
+
+def crash(agent, exc):
+    """Log entry for an agent that stopped with an error of its own, not an LLM call."""
+    return {"time": pd.Timestamp.now(tz="UTC").floor("ms"), "call_id": uuid.uuid4().hex, "agent": agent,
+            "model": "none", "attempt": 1, "status": "crash", "error": f"{type(exc).__name__}: {exc}"[:500],
+            "latency_ms": 0, "prompt": "", "response": ""}
 
 
 def ask(agent, system, user, check, as_json=False, send=None, pause=2.0):

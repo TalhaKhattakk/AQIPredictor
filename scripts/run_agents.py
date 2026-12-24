@@ -30,21 +30,23 @@ def main():
     if args.local:
         features = pd.read_parquet(ROOT / "data" / "features_history.parquet")
         version, forecaster = 0, joblib.load(ROOT / "artifacts" / "forecaster.joblib")
-        ledger = alert_log = report_log = None
+        ledger = alert_log = report_log = drift_log = None
     else:
         features = store.load("weather_features")
         current = registry.champion()
         if current is None:
             raise SystemExit("No model registered yet. Run scripts/train.py first.")
         version, forecaster = current
-        ledger, alert_log, report_log = map(_earlier, ("forecast_ledger", "alerts", "weather_reports"))
+        ledger, alert_log, report_log, drift_log = map(
+            _earlier, ("forecast_ledger", "alerts", "weather_reports", "drift_log"))
 
     result = graph.build().invoke({"features": features, "forecaster": forecaster,
                                    "model_version": version, "ledger": ledger,
-                                   "alert_log": alert_log, "report_log": report_log})
+                                   "alert_log": alert_log, "report_log": report_log,
+                                   "drift_log": drift_log})
 
     tables = {"forecast_ledger": result["new_rows"], "alerts": result["new_alerts"],
-              "weather_reports": result["new_report"],
+              "weather_reports": result["new_report"], "drift_log": result["drift"],
               "agent_calls": pd.DataFrame(result["calls"]), "agent_failures": llm.failures(result["calls"])}
     for name, table in tables.items():
         if table.empty:
@@ -59,6 +61,13 @@ def main():
         print(f"\n{row['facts']} [{row['written_by']}]\n  {row['public']}")
     for _, row in result["new_report"].iterrows():
         print(f"\n{row['headline']} [{row['reason']}, {row['written_by']}]\n{row['body']}")
+
+    if len(result["drift"]):
+        print("\n" + result["drift"].drop(columns="time").round(3).to_string(index=False))
+
+    broken = [c["agent"] for c in result["calls"] if c["status"] == "crash"]
+    if broken:  # everything else is saved by now, so make the problem visible
+        raise SystemExit(f"stopped with an error: {', '.join(broken)}")
 
 
 if __name__ == "__main__":

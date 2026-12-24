@@ -19,4 +19,6 @@ class State(TypedDict, total=False):
     new_alerts: pd.DataFrame  # the hazards that were announced in this run
     report_log: pd.DataFrame  # earlier weather reports, None on the first run
     new_report: pd.DataFrame  # one row, or empty if today's report is already written
+    drift_log: pd.DataFrame   # earlier drift checks, None on the first run
+    drift: pd.DataFrame       # this run's drift checks, empty if checked recently
     calls: Annotated[list, operator.add]  # every LLM call, collected from all agents

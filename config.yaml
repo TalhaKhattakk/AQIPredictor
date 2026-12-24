@@ -38,8 +38,10 @@ llm:
   timeout_s: 30
 
 drift:
-  psi_threshold: 0.2
-  ks_pvalue: 0.01
-  model_error_ratio: 1.5
   window_days: 7
+  check_every_hours: 6
+  psi_threshold: 0.2        # lowest limit; raised per metric to what past weeks reach
+  model_error_ratio: 1.5    # recent RMSE / validation RMSE
+  min_forecasts: 48         # hours needed before model drift is judged
+  retrain_min_metrics: 3    # data drift in this many metrics starts a training run
   retrain_cooldown_hours: 24

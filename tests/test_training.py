@@ -137,3 +137,32 @@ def test_new_forecaster_must_beat_the_champion(table):
     assert not should_replace(4.0, 6.0)
     _, val, _ = split(table)
     assert mean_gain(models.Naive(), val, table) == pytest.approx(0.0)
+
+
+def test_shap_values_add_up_to_the_forecast(table):
+    from agentweather.explain import _per_target
+
+    train, val, _ = split(table)
+    rows = val.iloc[:20]
+    for model in (models.RidgeModel().fit(train), models.ForestModel(trees=10).fit(train)):
+        fitted = model.models["temperature_c"]
+        effect = _per_target(model, "temperature_c", rows).sum(axis=1)
+        rest = fitted.predict(rows[model.columns]) - effect
+        assert rest.std() == pytest.approx(0, abs=1e-6)  # the same starting point for every row
+
+
+def test_every_metric_can_be_explained(table):
+    from agentweather.explain import importance
+    from agentweather.training.forecaster import Forecaster
+
+    train, val, _ = split(table)
+    choice = {"aqi": "lstm", "temperature_c": "ridge", "precipitation_mm": "ridge",
+              "rain_probability": "random_forest", "humidity_pct": "random_forest", "uv_index": "ridge",
+              "wind_speed_ms": "sarimax", "wind_direction_deg": "ridge"}
+    fitted = {"lstm": LstmModel(epochs=1).fit(train), "ridge": models.RidgeModel().fit(train),
+              "random_forest": models.ForestModel(trees=5).fit(train),
+              "sarimax": SarimaxModel(["wind_speed_ms"], jobs=1).fit(train)}
+    result = importance(Forecaster(choice, fitted), val.iloc[:10], table)
+    assert set(result["metric"]) == set(choice)
+    assert result["importance"].notna().all()
+    assert result.groupby("metric")["share"].sum().to_numpy() == pytest.approx(1.0)

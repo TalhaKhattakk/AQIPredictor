@@ -9,8 +9,8 @@ torch>=2.2
 shap>=0.45
 
 # Agents
-langgraph>=0.2
-groq>=0.9
+langgraph>=1.0
+groq>=1.0
 
 # Dashboard
 streamlit>=1.38

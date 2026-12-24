@@ -1,0 +1,6 @@
+# What the agents need on top of training (torch is installed separately as the CPU build)
+-r requirements-training.txt
+shap>=0.45
+matplotlib>=3.8
+langgraph>=1.0
+groq>=1.0

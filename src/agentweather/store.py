@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 TABLES = {
     "raw_observations": (["time_id", "source"], "Hourly readings as each API returned them"),
     "weather_features": (["time_id"], "Cleaned hourly features with 24 hour ahead targets"),
+    "forecast_ledger": (["time_id", "metric"], "Every forecast made; time is the hour being forecast"),
+    "feature_importance": (["time_id", "metric", "feature"], "SHAP importance of the inputs of the model in use"),
 }
 
 
@@ -73,9 +75,11 @@ def save(name, df):
     log.info("saved %d rows to %s", len(df), name)
 
 
-def load(name):
-    """Whole table, ordered by time."""
+def load(name, missing_ok=False):
+    """Whole table, ordered by time. With `missing_ok`, None if it was never written."""
     store = _project().get_feature_store()
+    if missing_ok and not any(g.version == _version() for g in store.get_feature_groups(name) or []):
+        return None
     df = _retry(lambda: store.get_feature_group(name, version=_version()).read(), f"reading {name}")
     df["time"] = pd.to_datetime(df["time"], utc=True)
     return df.sort_values("time").drop(columns="time_id").set_index("time")

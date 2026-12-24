@@ -76,10 +76,13 @@ def save(name, df):
 
 
 def load(name, missing_ok=False):
-    """Whole table, ordered by time. With `missing_ok`, None if it was never written."""
+    """Whole table, ordered by time. With `missing_ok`, None if nothing was saved yet."""
     store = _project().get_feature_store()
-    if missing_ok and not any(g.version == _version() for g in store.get_feature_groups(name) or []):
-        return None
+    if missing_ok:
+        # a failed first save can leave a table with no data behind, and reading that is an error
+        found = [g for g in store.get_feature_groups(name) or [] if g.version == _version()]
+        if not found or not found[0].commit_details(limit=1):
+            return None
     df = _retry(lambda: store.get_feature_group(name, version=_version()).read(), f"reading {name}")
     df["time"] = pd.to_datetime(df["time"], utc=True)
     return df.sort_values("time").drop(columns="time_id").set_index("time")

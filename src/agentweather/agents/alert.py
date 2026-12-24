@@ -2,7 +2,6 @@
 
 import json
 import logging
-import re
 
 import pandas as pd
 
@@ -27,11 +26,6 @@ Copy numbers and times exactly from the facts and do not use any other numbers. 
 Answer only with JSON: {{"<hazard>": {{"public": "...", "sensitive_groups": "...", "outdoor_workers": "..."}}}}"""
 
 
-def _numbers(text):
-    text = re.sub(r"\b(K?N95|FFP[23]|PM ?2\.5|PM ?10)\b", "", text, flags=re.I)
-    return {float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)}
-
-
 def check_reply(reply, facts):
     """The messages as a dict, or ValueError if anything is missing or made up."""
     try:
@@ -50,7 +44,7 @@ def check_reply(reply, facts):
                 raise ValueError(f"no text for {hazard}/{who}")
             if len(text) > MAX_LENGTH:
                 raise ValueError(f"text for {hazard}/{who} is too long ({len(text)} characters)")
-            extra = _numbers(text) - _numbers(allowed)
+            extra = llm.numbers(text) - llm.numbers(allowed)
             if extra:
                 raise ValueError(f"numbers not in the facts for {hazard}/{who}: {sorted(extra)}")
             result[hazard][who] = text.strip()

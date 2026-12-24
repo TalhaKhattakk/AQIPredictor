@@ -108,7 +108,7 @@ def find_hazards(forecast):
 
 
 def _clock(moment, timezone):
-    return moment.tz_convert(timezone).strftime("%a %I %p").replace(" 0", " ")
+    return moment.tz_convert(timezone).strftime("%A %I %p").replace(" 0", " ")
 
 
 def describe(hazard, timezone):

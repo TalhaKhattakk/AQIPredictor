@@ -21,9 +21,11 @@ Work in progress.
    only if it scores better on the same validation data. Training runs every day.
 5. **Explanations** – SHAP shows which inputs each model relies on, and the strongest inputs
    are saved with every forecast.
-6. **Agents** – a LangGraph graph runs after each data update. So far the Forecast Agent
-   writes the next 24 hours to a forecast ledger; alerts, the weather report and drift
-   checks are next.
+6. **Agents** – a LangGraph graph runs after each data update. The Forecast
+   Agent writes the next 24 hours to a forecast ledger. The Alert Agent checks them against
+   fixed hazard rules, and an LLM (Groq) words the warnings for the public, sensitive groups
+   and outdoor workers, with fixed texts if it fails. Every LLM call is logged. The weather
+   report and drift checks are next.
 
 ## Results so far
 

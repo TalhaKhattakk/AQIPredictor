@@ -25,8 +25,9 @@ Work in progress.
    Agent writes the next 24 hours to a forecast ledger. The Alert Agent checks them against
    fixed hazard rules, and an LLM (Groq) words the warnings for the public, sensitive groups
    and outdoor workers, with fixed texts if it fails. The Weather Report Agent writes a
-   short news-style report every morning and after each new alert. Every LLM call is
-   logged. Drift checks are next.
+   short news-style report every morning and after each new alert. The Drift Agent
+   compares live data and recent forecast errors with what the model was trained on, logs
+   drift, and can start an extra training run. Every LLM call is logged.
 
 ## Results so far
 

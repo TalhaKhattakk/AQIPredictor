@@ -2,7 +2,7 @@
 
 from langgraph.graph import END, START, StateGraph
 
-from . import forecast
+from . import alert, forecast
 from .state import State
 
 
@@ -10,5 +10,7 @@ def build():
     graph = StateGraph(State)
     graph.add_node("forecast_agent", forecast.run)
     graph.add_edge(START, "forecast_agent")
-    graph.add_edge("forecast_agent", END)
+    graph.add_node("alert_agent", alert.run)
+    graph.add_edge("forecast_agent", "alert_agent")
+    graph.add_edge("alert_agent", END)
     return graph.compile()

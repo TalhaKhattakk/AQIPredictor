@@ -20,6 +20,9 @@ TABLES = {
     "weather_features": (["time_id"], "Cleaned hourly features with 24 hour ahead targets"),
     "forecast_ledger": (["time_id", "metric"], "Every forecast made; time is the hour being forecast"),
     "feature_importance": (["time_id", "metric", "feature"], "SHAP importance of the inputs of the model in use"),
+    "alerts": (["time_id", "hazard"], "Hazard alerts with a message for each audience"),
+    "agent_calls": (["call_id"], "Every LLM call: prompt, response, latency and status"),
+    "agent_failures": (["call_id"], "LLM calls that failed and what was used instead"),
 }
 
 

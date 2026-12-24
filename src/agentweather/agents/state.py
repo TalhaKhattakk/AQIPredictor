@@ -1,6 +1,7 @@
 """What the agents share during one run. What must survive between runs lives in Hopsworks."""
 
-from typing import Any, TypedDict
+import operator
+from typing import Annotated, Any, TypedDict
 
 import pandas as pd
 
@@ -12,3 +13,8 @@ class State(TypedDict, total=False):
     ledger: pd.DataFrame      # every forecast made before this run, None on the first run
     forecast: pd.DataFrame    # next 24 hours, one row per hour and metric
     new_rows: pd.DataFrame    # the part of `forecast` that is not in the ledger yet
+    now: pd.Timestamp         # only set in tests
+    alert_log: pd.DataFrame   # alerts from earlier runs, None on the first run
+    hazards: list             # everything the rules found in the next 24 hours
+    new_alerts: pd.DataFrame  # the hazards that were announced in this run
+    calls: Annotated[list, operator.add]  # every LLM call, collected from all agents

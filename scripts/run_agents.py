@@ -12,7 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from agentweather import registry, store  # noqa: E402
-from agentweather.agents import graph  # noqa: E402
+from agentweather.agents import graph, llm  # noqa: E402
+
+
+def _earlier(name):
+    table = store.load(name, missing_ok=True)
+    return None if table is None else table.reset_index()
 
 
 def main():
@@ -25,26 +30,32 @@ def main():
     if args.local:
         features = pd.read_parquet(ROOT / "data" / "features_history.parquet")
         version, forecaster = 0, joblib.load(ROOT / "artifacts" / "forecaster.joblib")
-        ledger = None
+        ledger = alert_log = None
     else:
         features = store.load("weather_features")
         current = registry.champion()
         if current is None:
             raise SystemExit("No model registered yet. Run scripts/train.py first.")
         version, forecaster = current
-        ledger = store.load("forecast_ledger", missing_ok=True)
-        if ledger is not None:
-            ledger = ledger.reset_index()
+        ledger, alert_log = _earlier("forecast_ledger"), _earlier("alerts")
 
     result = graph.build().invoke({"features": features, "forecaster": forecaster,
-                                   "model_version": version, "ledger": ledger})
+                                   "model_version": version, "ledger": ledger,
+                                   "alert_log": alert_log})
 
-    if args.local:
-        result["new_rows"].to_parquet(ROOT / "artifacts" / "forecast_ledger.parquet")
-    elif len(result["new_rows"]):
-        store.save("forecast_ledger", result["new_rows"])
+    tables = {"forecast_ledger": result["new_rows"], "alerts": result["new_alerts"],
+              "agent_calls": pd.DataFrame(result["calls"]), "agent_failures": llm.failures(result["calls"])}
+    for name, table in tables.items():
+        if table.empty:
+            continue
+        if args.local:
+            table.to_parquet(ROOT / "artifacts" / f"{name}.parquet")
+        else:
+            store.save(name, table)
     shown = result["forecast"].pivot(index="time", columns="metric", values="forecast")
     print(shown.iloc[::4].round(2).to_string())
+    for _, row in result["new_alerts"].iterrows():
+        print(f"\n{row['facts']} [{row['written_by']}]\n  {row['public']}")
 
 
 if __name__ == "__main__":

@@ -251,14 +251,24 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 - **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. No live drift has started a run so far.
 
 ## 9. Dashboard
-_To be added with the dashboard._
+A Streamlit app (`app/dashboard.py`) that only reads from Hopsworks. Tables are kept for 20 minutes, so a visit does not load everything again. First simple version, not deployed yet.
+
+| Section | Shows |
+|---|---|
+| Forecast | current conditions, active alerts, the news-style report, and charts of the last and next 24 hours for all six metrics |
+| Agent activity | alerts with the three messages, LLM calls, failed calls |
+| Drift | drift events, and each score of the latest check as a share of its limit |
+| Explanations | the ten strongest inputs for each metric (SHAP) |
+| Data analysis | the main charts from the EDA notebook |
 
 ## 10. Agent performance
 First numbers from the live runs of 24 and 25 December. The full evaluation follows once there are more days of live forecasts to compare with what happened.
 ### 10.1 Alert quality
 2 alerts, both for unhealthy air. Not yet compared with the measured values.
 ### 10.2 Drift detection
-32 checks (16 data, 16 model), no drift. The model checks had too few finished forecasts to judge.
+48 checks (24 data, 24 model), no drift. The model checks had too few finished forecasts to judge.
+
+The AQI errors are already large. Over the first 22 finished forecasts the RMSE is 103, three times the validation error. The smog of 24 December reached the AQI cap of 500 where 357 to 405 was forecast, and then cleared faster than forecast. The naive baseline did worse (RMSE 181). If this holds, the check will report model drift once 48 forecasts are finished.
 ### 10.3 LLM call failures
 4 calls, all accepted on the first try with the main model. No failures, so the fallbacks have only been used in tests.
 

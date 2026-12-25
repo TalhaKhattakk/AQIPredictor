@@ -28,6 +28,8 @@ Work in progress. Details, results and known issues are in the [project report](
    short news-style report every morning and after each new alert. The Drift Agent
    compares live data and recent forecast errors with what the model was trained on, logs
    drift, and can start an extra training run. Every LLM call is logged.
+7. **Dashboard** – a Streamlit page shows the forecasts, the weather report, alerts and agent
+   activity, drift checks, SHAP explanations and the data analysis.
 
 ## Results so far
 
@@ -53,6 +55,7 @@ Full scores for every model, including the newest 14 days, are written to `artif
 ```
 src/agentweather/     data sources, AQI, features, Hopsworks storage, models
 scripts/              feature_pipeline.py (hourly), backfill.py, train.py, check_setup.py
+app/dashboard.py      Streamlit dashboard
 notebooks/eda.ipynb   exploratory analysis of the six metrics
 tests/                pytest tests
 .github/workflows/    hourly feature pipeline, daily training
@@ -79,5 +82,6 @@ python scripts/backfill.py                   # all past data
 python scripts/train.py                      # train, score, and update the registry if better
 python scripts/explain.py                    # SHAP charts for the model in use
 python scripts/run_agents.py                 # run the agents
+streamlit run app/dashboard.py               # open the dashboard
 python -m pytest                             # tests
 ```

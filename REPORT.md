@@ -244,7 +244,7 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 **Drift log** (`drift_log`, one row per check): time, metric, drift type, score, threshold, drifted or not, number of rows, detail, action.
 
 ## 8. Automation (CI/CD)
-- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour, but GitHub starts it only every 4 to 5 hours (see section 11). It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
+- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
 - **Keys:** stored as GitHub repository secrets, never in the code.
 - **First successful run:** 22 Dec 2026. The backfill saved 18,007 feature rows and 36,064 raw rows to Hopsworks. Reading them back gave one row per hour, matching the local copy.
 - **Training** (`.github/workflows/train.yml`): runs daily at 00:40 UTC (05:40 in Lahore) and can be started by hand with a reason. It reads the features from Hopsworks, trains all five models, applies the champion/challenger rule and uploads the scores and decision as a run artifact.
@@ -277,7 +277,7 @@ First numbers from the live runs of 24 and 25 December. The full evaluation foll
 | 22 Dec | Groq's Llama models were withdrawn | Switched to openai/gpt-oss-120b, with gpt-oss-20b as backup; both tested |
 | 22 Dec | First GitHub runs failed: the key secrets held the wrong text, and once Open-Meteo timed out | Keys checked at the start of each run with length and fingerprint; spaces around keys ignored; Open-Meteo given longer timeouts and more retries |
 | 24 Dec | A save that failed on a bad connection left an empty ledger table, and reading it raised an error | A table with nothing saved in it is treated as not there yet; test added |
-| 24 Dec | GitHub started the hourly run only every 4 to 7 hours | No data was lost, because each run reloads the last 4 days. Asking three times an hour did not help: on 25 Dec the runs were still 4 to 5 hours apart. Open |
+| 24 Dec | GitHub started the hourly run only every 4 to 7 hours | No data was lost, because each run reloads the last 4 days. Asking three times an hour did not help: on 25 Dec the runs were still 4 to 5 hours apart. Each run now starts the next one |
 
 ## 12. Limitations and future work
 - **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.

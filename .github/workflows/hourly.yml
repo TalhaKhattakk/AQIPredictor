@@ -2,9 +2,9 @@ name: Feature pipeline
 
 on:
   schedule:
-    # GitHub skips many scheduled runs when it is busy, so ask three times an hour.
-    # Extra runs are harmless: saving the same hour again replaces it.
-    - cron: "7,27,47 * * * *"
+    # GitHub starts scheduled runs only every few hours, so each run also starts the next
+    # one (see the last job). The schedule restarts the chain if it ever breaks.
+    - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
       backfill:
@@ -12,13 +12,9 @@ on:
         type: boolean
         default: false
 
-concurrency:
-  group: features
-  cancel-in-progress: false
-
 permissions:
   contents: read
-  actions: write  # lets the Drift Agent start a training run
+  actions: write  # to start a training run (Drift Agent) and the next hourly run
 
 env:
   OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
@@ -31,6 +27,9 @@ jobs:
   features:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    concurrency:
+      group: features
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -50,3 +49,15 @@ jobs:
         run: python scripts/run_agents.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+  next:
+    needs: features
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}  # also after a failed run
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the next run at the next hour
+        run: bash scripts/next_run.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -3,7 +3,7 @@
 24-hour forecast of air quality and weather for Lahore: AQI, temperature, precipitation
 (amount and chance of rain), humidity, UV index and wind (speed and direction).
 
-Work in progress.
+Work in progress. Details, results and known issues are in the [project report](REPORT.md).
 
 ## How it works
 

@@ -1,0 +1,285 @@
+# AgentWeather: Project Report
+
+_Work in progress, last updated 25 December 2026._
+
+**Repository:** https://github.com/TalhaKhattakk/AQIPredictor
+**Dashboard:** _not deployed yet_
+**City:** Lahore, Pakistan (31.52° N, 74.36° E, Asia/Karachi)
+
+---
+
+## 1. Summary
+AgentWeather forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
+
+The model in use beats the naive baseline (the value 24 hours ago) by 15.2% on average on validation and 12.9% on the 14 test days. Temperature, humidity and UV are forecast well, AQI moderately, and rain and wind poorly. The dashboard and the final evaluation of the agents are still to come.
+
+## 2. Data sources
+| Source | Used for | Live / history | Notes |
+|---|---|---|---|
+| OpenWeather Current Weather | backup for temperature, humidity, wind, precipitation | live | free tier has no weather history |
+| OpenWeather Air Pollution | not used now; can be switched on in `config.yaml` | live + history | history service down since at least 19 Dec 2026 |
+| AQICN | reference AQI from the nearest ground station | live | no live Lahore station, nearest is Amritsar (50 km) |
+| Open-Meteo | weather, UV and pollutants (PM2.5, PM10, O₃, NO₂, SO₂, CO → US EPA AQI) | live + history | no key |
+
+## 3. Feature pipeline
+### 3.1 Fusion and time alignment
+All sources go onto one UTC hourly grid. For each field the first source that has a value wins:
+
+- **Pollutants:** Open-Meteo only, for both history and live data. If it is missing the run stops, because switching source would change the AQI (see below).
+- **Weather and UV:** Open-Meteo, then OpenWeather's current reading (no UV). Open-Meteo leads because OpenWeather has no free weather history, and training and live data should come from the same place.
+- **AQICN:** kept separate and never mixed into the Lahore AQI, because the station is 50 km away.
+
+**Why the pollution sources are not mixed.** They disagree strongly in winter. Monthly mean PM2.5 (µg/m³):
+
+| Month | OpenWeather | Open-Meteo |
+|---|---|---|
+| Jan 2025 | 372 | 128 |
+| Jul 2025 | 38 | 53 |
+| Jan 2026 | 289 | 152 |
+| Jul 2026 | 48 | 66 |
+
+OpenWeather was the first choice, but its history service failed from 19 December (HTTP 502/504). On 21 December pollution was switched to Open-Meteo, which has the full 2 years without gaps.
+
+There is no live Lahore ground station in AQICN to say which source is closer to the truth. The AQI here is a modelled estimate, and its winter values are much lower than OpenWeather's.
+
+AQI is the US EPA index (2024 breakpoints) from PM2.5 and PM10 after NowCast averaging, capped at 500.
+### 3.2 Imputation strategy
+Used only when no source has a value:
+
+1. Rain is set to 0.
+2. The first 3 hours of a gap take the last known value (not UV, which changes too fast).
+3. After that, the same hour on the previous day, then the last known value.
+
+Only past values are used, so nothing leaks from the future and live runs fill gaps the same way as history. Every filled value is flagged, and filled values are never used as targets.
+
+This order was tested while OpenWeather was the source, by hiding known values in 484 gaps of 6 to 48 hours. Mean absolute error for PM2.5 was 35.8 with this method, against 43.6 for scaled and 62.7 for raw Open-Meteo values.
+
+The current 2-year history has no gaps, so nothing in it is filled in. The rules matter for live runs.
+### 3.3 Engineered features
+- **Time (local):** hour, day, month, day of week, sin/cos of hour and day of year.
+- **Lags:** 1, 2, 3, 6, 12 and 24 hours.
+- **Rate of change:** 1 and 3 hours.
+- **Rolling mean and standard deviation:** 3, 6 and 24 hours; 24-hour rain total.
+- **Wind:** stored as u/v parts so direction has no jump at 359° to 0°.
+### 3.4 Backfill and targets
+The backfill covers 1 Dec 2024 to 21 Dec 2026 with the same code as the hourly run: 17,985 hourly rows with no gaps, missing features or duplicates. Each target is the value 24 hours later. The newest 24 rows have no target and are used only for forecasting.
+
+## 4. Exploratory data analysis
+Full analysis with charts: `notebooks/eda.ipynb`. Figures are saved in `notebooks/figures/`.
+
+| Metric | Main pattern | Correlation with value 24 h later | Naive MAE |
+|---|---|---|---|
+| AQI | Winter average 193, May–Sep 138, lowest in April (99). In winter it peaks around midnight and is lowest at 15:00–16:00. Worse with calm wind and high humidity | 0.70 | 30.0 |
+| Temperature | Smooth daily and yearly cycles, from 12 °C (Jan) to 33 °C (Jun) | 0.97 | 1.39 °C |
+| Rain | 5.3% of hours, mostly in the Jul–Aug monsoon; amounts very skewed | 0.09 | 0.16 mm |
+| Humidity | High in monsoon and winter fog, low in Apr–May; opposite of temperature through the day | 0.90 | 7.2 % |
+| UV index | Set by the sun: 0 at night, noon peak from about 4 (Dec) to 8.5 (Jun) | 0.96 | 0.19 |
+| Wind | Light (1–2 m/s), calmest in winter; mostly from E and WNW | 0.36 (speed) | 0.79 m/s |
+
+Other findings:
+
+- **AQI levels:** about half of all hours are "unhealthy" or worse, and only 0.2% are "good". AQI is at the 500 cap in 0.2% of hours.
+- **Two kinds of extreme day:** winter peaks come from PM2.5 (smog). Every hour above 300 in May–July comes from PM10, most likely dust.
+- **What drives AQI:** AQI 24 hours ahead is most linked to current PM2.5 (0.72) and AQI (0.70). It rises with humidity (0.38) and pressure (0.36) and falls with temperature (−0.47) and wind speed (−0.30).
+
+What this means for modelling:
+
+- **Baseline:** the naive baseline is hard to beat for temperature, humidity and UV.
+- **Hard targets:** AQI, wind speed and rain are where models can add the most. They are also the hardest.
+- **Rain:** forecast it as a probability with a classifier, judged by Brier score and ROC AUC.
+
+## 5. Models
+### 5.1 Model choices
+| Family | Model | Why |
+|---|---|---|
+| Baseline | value 24 h ago | required reference |
+| Statistical | SARIMAX (1,1,1) with yesterday's weather as inputs | one daily series per hour of the day, so 24 hours ahead is one step |
+| Classical ML | Ridge, Random Forest | fast, strong on lag features |
+| Deep learning | LSTM (PyTorch), 64 units, reads the last 48 h | learns from the recent sequence instead of hand-made lags |
+
+### 5.2 Evaluation protocol
+- **Split:** by time. The newest 14 days are the test set, the last 15% before that is validation, and the rest is training. The 24 hours before each boundary are dropped because their targets fall in the next part.
+- **Scores:** RMSE, MAE and R² for each metric, plus the RMSE gain over the naive baseline. Chance of rain also gets Brier score and ROC AUC. Wind direction is scored by the smallest angle between forecast and real direction; R² has no meaning for an angle.
+- **Choosing models:** settings and the best model are picked on validation only. The test set is for the final check.
+- **Outputs:** each family has one model per output, with a classifier for the chance of rain. Forecasts are kept inside possible ranges (AQI 0 to 500, humidity 0 to 100%).
+- **SARIMAX setup:** the usual hourly model with a 24-hour season is tuned for the next hour. At 24 hours ahead it was worse than the baseline on temperature (RMSE 1.69 at best, against 1.31), so each hour of the day is modelled as its own daily series.
+- **LSTM setup:** one network for all outputs. It reads 18 inputs over the last 48 hours and learns the change from the current value (scaled), with a logistic output for rain. It stops when the newest 10% of training data stops improving, so validation stays untouched. Of the settings tried (longer patience, 24-hour window, 32 units), none beat the default on AQI.
+- **Random Forest AQI:** learned as the change from the current AQI, because a forest cannot predict beyond the levels it was trained on. On validation this gave RMSE 34.3 instead of 38.1.
+
+### 5.3 Results
+Trained on 14,957 rows (2 Dec 2024 to 17 Aug 2026), validated on 2,620 (18 Aug to 5 Dec 2026), tested on 336 (6 to 20 Dec 2026).
+
+**Validation RMSE** (best in bold):
+
+| Metric | Naive | Ridge | Random Forest | SARIMAX | LSTM |
+|---|---|---|---|---|---|
+| AQI | 37.6 | 34.8 | 34.8 | 36.0 | **33.3** |
+| Temperature (°C) | 1.31 | **1.21** | 1.22 | 1.25 | 1.35 |
+| Rain amount (mm) | 0.55 | **0.40** | 0.41 | 0.40 | 0.42 |
+| Chance of rain | 0.26 | **0.19** | 0.19 | 0.19 | 0.20 |
+| Humidity (%) | 6.77 | 6.52 | **6.22** | 6.33 | 6.94 |
+| UV index | 0.26 | 0.24 | **0.21** | 0.24 | 0.27 |
+| Wind speed (m/s) | 0.88 | 0.68 | 0.70 | **0.68** | 0.72 |
+| Wind direction (°) | 76.9 | **75.3** | 79.3 | 76.1 | 80.4 |
+
+**Best model per metric** (chosen on validation):
+
+| Metric | Model | Val. MAE | Val. R² | Gain over naive, validation | Gain over naive, test | Test R² |
+|---|---|---|---|---|---|---|
+| AQI | LSTM | 23.9 | 0.65 | 11% | 7% | 0.12 |
+| Temperature (°C) | Ridge | 0.91 | 0.96 | 8% | 2% | 0.74 |
+| Rain amount (mm) | Ridge | 0.14 | -0.01 | 27% | 16% | -0.15 |
+| Chance of rain | Ridge | 0.07 | 0.02 | 26% | 21% | -0.02 |
+| Humidity (%) | Random Forest | 4.65 | 0.84 | 8% | 8% | 0.57 |
+| UV index | Random Forest | 0.09 | 0.99 | 16% | 13% | 0.92 |
+| Wind speed (m/s) | SARIMAX | 0.50 | 0.09 | 23% | 22% | -0.00 |
+| Wind direction (°) | Ridge | 57.3 | – | 2% | 13% | – |
+
+Gain is the drop in RMSE. What the scores say:
+
+- Every metric has a model that beats the baseline on validation and on test, but no single family wins everywhere.
+- Temperature, humidity, UV and AQI have real skill.
+- The LSTM is best for AQI on validation (11% gain) but weaker on the 14 test days (7% gain, R² 0.12), where Random Forest did better (18%, R² 0.32). December smog is harder than the autumn validation months; the daily retraining and drift checks will show which holds up on live data.
+- On the weather metrics the LSTM is worse than Ridge or Random Forest, and slightly worse than the baseline for temperature, humidity and UV. With about 15,000 rows, lag features in simpler models are enough.
+- Rain and wind speed gains look large because the baseline is poor. R² is near 0, so hour-to-hour changes are mostly not captured. Chance of rain still ranks wet hours better than chance (ROC AUC 0.74 on validation, 0.64 on test).
+- Wind direction is barely better than the baseline.
+
+### 5.4 Model registry policy
+- **What is deployed:** one "forecaster" that uses, for each metric, the model with the lowest validation RMSE. Version 1 uses the LSTM for AQI, Random Forest for humidity and UV, SARIMAX for wind speed and Ridge for the rest. Its average RMSE gain over the baseline is 15.2% on validation and 12.9% on the 14 test days.
+- **Where:** Hopsworks Model Registry, model `lahore_forecaster`. Each version stores the bundle, the chosen model per metric and the full score table, with validation RMSE per metric and the average gain as registry metrics.
+- **Champion/challenger rule:** after each training run, the new forecaster and the current one (the newest registered version) are both scored on the same, latest validation data. The new one is registered only if its average gain over the baseline is strictly higher; otherwise nothing changes. Scoring both on the same data matters because the validation window moves forward as data grows.
+- **Check:** version 1 was downloaded from the registry and gave the same validation score (15.23%), and the rule correctly refused to replace it with an identical forecaster.
+
+### 5.5 Explainability (SHAP)
+Every model in use is explained on a sample of validation hours, daily after training (`scripts/explain.py`). Charts are kept with the training run and the top 20 inputs per metric go to the `feature_importance` table. Each single forecast also stores its three strongest inputs.
+
+| Model | Method |
+|---|---|
+| Ridge, logistic regression | exact SHAP values for linear models |
+| Random Forest | SHAP TreeExplainer |
+| LSTM | SHAP GradientExplainer (an approximation), added up over the 48 hours it reads |
+| SARIMAX | no SHAP explainer exists, so coefficient times input is used, and the rest is credited to the metric's own recent days |
+
+Strongest inputs in version 1 (share of the total effect, 150 validation hours):
+
+| Metric | Model | Top inputs |
+|---|---|---|
+| AQI | LSTM | AQI 14%, PM2.5 10%, PM10 9%, ozone 9%, hour of day 7% |
+| Humidity | Random Forest | humidity 22%, its 3 h mean 13%, 1 h ago 12% |
+| UV index | Random Forest | UV 29%, UV 24 h ago 20%, hour of day 13% |
+| Temperature | Ridge | time of year 8%, temperature 5%, 1 h ago 5% |
+| Wind speed | SARIMAX | pressure 26%, humidity 14%, own recent days 14% |
+| Chance of rain | Ridge | cloud cover 5%, hour of day 4%, month 4% |
+| Rain amount | Ridge | temperature 24 h ago 6%, pressure 24 h ago 5% |
+| Wind direction | Ridge | pressure 12 h ago 6%, pressure 24 h ago 5% |
+
+- The well-predicted metrics lean on a few sensible inputs. For rain and wind direction the effect is spread thinly over many inputs, which fits their low scores.
+- **Caution:** many inputs are near copies of each other (a value and its 1 h lag). Ridge can give such pairs large opposite weights, so single Ridge inputs should not be read as causes.
+
+## 6. Agentic layer
+### 6.1 Graph design and shared state
+One LangGraph graph (`src/agentweather/agents/graph.py`), run after every data update. During a run the agents share one state object (features, model, ledger, forecast). Between runs, state is kept in Hopsworks, mainly the Forecast Ledger.
+
+### 6.2 Forecast Agent
+Loads the latest features and the registered model, and forecasts the next 24 hours for every metric. The newest 24 feature rows have no target yet, and each gives the forecast for the same hour one day later.
+
+A forecast is never changed once it is in the ledger. Later runs know more, so overwriting would make past forecasts look better than they were and spoil the model drift check.
+### 6.3 Alert Agent (rules, audiences, LLM fallback)
+Fixed rules decide whether there is an alert and how serious it is. The LLM only words the messages.
+
+| Hazard | Metric | Caution | Warning | Severe | Extreme | Source |
+|---|---|---|---|---|---|---|
+| Unhealthy air | AQI | 101 | 151 | 201 | 301 | US EPA categories |
+| Heat | temperature | 35 °C | 40 °C | 45 °C | – | close to heat wave limits for the plains |
+| Cold | temperature | 6 °C | 4 °C | 2 °C | – | close to cold wave limits for the plains |
+| Heavy rain | rain per hour | 2.5 mm | 7.6 mm | 50 mm | – | AMS intensity classes |
+| Rain likely | chance of rain | 60% | – | – | – | own choice |
+| Fog risk / dry air | humidity | 95% / 15% | – | – | – | own choice |
+| Strong sun | UV index | 6 | 8 | 11 | – | WHO bands |
+| Strong wind | wind speed | 10.8 m/s | 17.2 m/s | 24.5 m/s | – | Beaufort 6, 8, 10 |
+
+- **Audiences:** each alert has a message for the public, for sensitive groups and for outdoor workers.
+- **When an alert is new:** if the same hazard was not announced in the last 12 hours, or has become more serious since. Otherwise Lahore's winter smog would repeat the same alert on every run.
+- **Checking the LLM:** a reply is used only if it is valid JSON, has a message for every hazard and audience, is not too long, and contains no number that is not in the facts.
+- **Fallback:** two tries with gpt-oss-120b, two with gpt-oss-20b, then a fixed text written for each hazard and audience. The alert always goes out.
+- **First test on a live forecast (24 Dec):** "Extreme: unhealthy air between Thu 8 PM and Fri 7 AM, peak AQI 405". Both models gave valid messages in 1.7 to 3.6 seconds.
+### 6.4 Weather Report Agent
+Writes one news-style report on the first run after 5 AM in Lahore, and another after each new alert. It gets one fact sentence per metric (lowest, highest and when) plus the alerts, never the raw numbers.
+
+- **Checks:** the reply must be valid JSON with 60 to 230 words, cover all six metrics, name the level of the most serious alert, and contain no number that is not in the facts.
+- **Fallback:** same order as the Alert Agent (two tries per model), then a fixed report built from the fact sentences.
+- **Rain amount:** only hours with at least a 30% chance of rain are added up. The rain model gives small amounts even for dry hours, which would otherwise add up to a false daily total.
+- **Prompt test on the live forecast of 24 Dec:** with the first prompt, 4 of 7 replies were rejected (three never named the "Extreme" alert, one left out rain). After the prompt asked for the alert first, and retries included the reason for the rejection, 6 of 6 were accepted on the first try.
+### 6.5 Drift Agent (data drift, model drift, retraining trigger)
+Checks at most once every 6 hours. Each check logs every score, drifted or not.
+
+- **Data drift:** the last 7 days of 8 inputs against training rows from the same time of year (within 45 days), scored with PSI. A KS test p-value is logged too but not used to decide: hourly values depend on each other, so it calls almost any week different.
+- **Limits:** the usual PSI limit of 0.2 does not work for weather. Ordinary past weeks reach a median of 0.85 for AQI and 0.99 for temperature. So each metric's limit is the PSI that 95% of past training weeks stay under, and never below 0.2.
+- **Model drift:** RMSE of the ledger's forecasts over the last 7 days divided by the validation RMSE. Above 1.5 counts as drift, once at least 48 forecasts can be judged.
+- **Action:** drift in one input is logged. Model drift in any metric, or data drift in three or more inputs, starts the training workflow, at most once in 24 hours.
+- **Telling the team:** drift appears as a warning at the top of the GitHub run and in the drift log.
+
+**Replay of past data** (40 checks, late August to 21 December 2026):
+
+| Limit | Checks with any flag | Checks that would start training |
+|---|---|---|
+| PSI 0.2 | 40 of 40 | 38 of 40 |
+| Limit per metric (used) | 12 of 40 | 0 of 40 |
+
+The price of fewer false alarms is that only large changes are flagged: the AQI limit is about 2.5. Model drift is the more sensitive check, because it looks at the errors directly.
+
+**If an agent breaks,** the others still run and their results are saved. The crash goes to the failure log and the GitHub run is marked as failed.
+
+## 7. Logging and monitoring
+**Forecast Ledger** (`forecast_ledger`, one row per forecast hour and metric): hour being forecast, metric, forecast, value when it was made, model, model version, time made, three strongest inputs.
+
+**Agent call log** (`agent_calls`, one row per LLM call): time, agent, model, attempt, status (ok, invalid or error), error, latency, full prompt and response.
+
+**Failure log** (`agent_failures`, one row per failed call): the same without prompt and response, plus what was used in the end (a model or the fixed text).
+
+**Weather reports** (`weather_reports`): headline, text, why it was written (daily or new alert), facts, and who wrote it.
+
+**Alerts** (`alerts`): hazard, level, peak, hours, facts, the three messages and who wrote them.
+
+**Drift log** (`drift_log`, one row per check): time, metric, drift type, score, threshold, drifted or not, number of rows, detail, action.
+
+## 8. Automation (CI/CD)
+- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour, but GitHub starts it only every 4 to 5 hours (see section 11). It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
+- **Keys:** stored as GitHub repository secrets, never in the code.
+- **First successful run:** 22 Dec 2026. The backfill saved 18,007 feature rows and 36,064 raw rows to Hopsworks. Reading them back gave one row per hour, matching the local copy.
+- **Training** (`.github/workflows/train.yml`): runs daily at 00:40 UTC (05:40 in Lahore) and can be started by hand with a reason. It reads the features from Hopsworks, trains all five models, applies the champion/challenger rule and uploads the scores and decision as a run artifact.
+- **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. No live drift has started a run so far.
+
+## 9. Dashboard
+_To be added with the dashboard._
+
+## 10. Agent performance
+First numbers from the live runs of 24 and 25 December. The full evaluation follows once there are more days of live forecasts to compare with what happened.
+### 10.1 Alert quality
+2 alerts, both for unhealthy air. Not yet compared with the measured values.
+### 10.2 Drift detection
+32 checks (16 data, 16 model), no drift. The model checks had too few finished forecasts to judge.
+### 10.3 LLM call failures
+4 calls, all accepted on the first try with the main model. No failures, so the fallbacks have only been used in tests.
+
+## 11. Issues and fixes
+| Date | Issue | Fix |
+|---|---|---|
+| 15 Dec | AQICN `lahore` feed still answers "ok" but its last reading is from 18 Feb 2025 | Readings older than 6 hours are rejected; switched to the nearest live station |
+| 15 Dec | No live AQICN station in Lahore | AQI is calculated from pollutant data; AQICN kept only as a reference |
+| 15 Dec | OpenWeather key returned HTTP 401 | New key was not active yet; working by 17 Dec |
+| 15 Dec | First gap-filling version looked at the full gap length, which a live run cannot know | Rewritten to use past values only, with a test |
+| 17 Dec | Hopsworks' write library (hops-deltalake) has no Windows version | Uploads run on Linux: GitHub Actions, or Ubuntu (WSL) on the PC |
+| 17 Dec | OpenWeather and Open-Meteo PM2.5 differ by up to 3x in winter | Sources are no longer mixed; gaps filled from OpenWeather's own past values |
+| 19 Dec | First upload to Hopsworks silently used Open-Meteo pollution data for all 2 years because every OpenWeather history request timed out (OpenWeather outage, HTTP 502/504) | Wrong table deleted. Pipeline and backfill now stop with an error when OpenWeather is missing instead of switching source. OpenWeather history fetched in 2-day pieces |
+| 19 Dec | The good 2-year OpenWeather download was overwritten by a backfill run during the outage | That copy could not be recovered, and pollution was later switched to Open-Meteo. Dated backups are now kept |
+| 21 Dec | OpenWeather history still down after 3 days | Pollution switched to Open-Meteo for history and live data; EDA and scores redone |
+| 22 Dec | Groq's Llama models were withdrawn | Switched to openai/gpt-oss-120b, with gpt-oss-20b as backup; both tested |
+| 22 Dec | First GitHub runs failed: the key secrets held the wrong text, and once Open-Meteo timed out | Keys checked at the start of each run with length and fingerprint; spaces around keys ignored; Open-Meteo given longer timeouts and more retries |
+| 24 Dec | A save that failed on a bad connection left an empty ledger table, and reading it raised an error | A table with nothing saved in it is treated as not there yet; test added |
+| 24 Dec | GitHub started the hourly run only every 4 to 7 hours | No data was lost, because each run reloads the last 4 days. Asking three times an hour did not help: on 25 Dec the runs were still 4 to 5 hours apart. Open |
+
+## 12. Limitations and future work
+- **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.
+- **Rain and wind:** hour-to-hour changes are mostly not captured.
+- **Few live days:** the agents have run since 24 December, so there is little live data to judge them by.

@@ -1,6 +1,6 @@
 # AgentWeather: Project Report
 
-_Work in progress, last updated 25 December 2026._
+_Work in progress, last updated 27 December 2026._
 
 **Repository:** https://github.com/TalhaKhattakk/AQIPredictor
 **Dashboard:** _not deployed yet_
@@ -61,7 +61,15 @@ The current 2-year history has no gaps, so nothing in it is filled in. The rules
 - **Rate of change:** 1 and 3 hours.
 - **Rolling mean and standard deviation:** 3, 6 and 24 hours; 24-hour rain total.
 - **Wind:** stored as u/v parts so direction has no jump at 359° to 0°.
-### 3.4 Backfill and targets
+### 3.4 Weather outlook
+The AQI models also see tomorrow's weather as it was forecast a day ahead (temperature, humidity, rain, wind, pressure and cloud cover, from Open-Meteo's archive of earlier forecast runs). Smog builds up in calm air and clears with wind and rain, which today's readings alone cannot show.
+
+- **Inputs:** the value at the forecast hour, and the average of the 24 hours up to it.
+- **No leaking:** past hours use the forecast made the day before, never the weather that really came. One small difference remains: a forecast run is published a few hours after it starts, so past data can be a few hours fresher than live data. Using forecasts that are a full day older changed the error by less than 2 AQI points.
+- **If it is missing:** today's weather is used instead, so the forecast still runs.
+- **Storage:** table `weather_outlook`, one row per hour.
+- **Only for AQI.** The weather metrics are still forecast from past readings alone.
+### 3.5 Backfill and targets
 The backfill covers 1 Dec 2024 to 21 Dec 2026 with the same code as the hourly run: 17,985 hourly rows with no gaps, missing features or duplicates. Each target is the value 24 hours later. The newest 24 rows have no target and are used only for forecasting.
 
 ## 4. Exploratory data analysis
@@ -146,6 +154,7 @@ Gain is the drop in RMSE. What the scores say:
 
 ### 5.4 Model registry policy
 - **What is deployed:** one "forecaster" that uses, for each metric, the model with the lowest validation RMSE. Version 1 uses the LSTM for AQI, Random Forest for humidity and UV, SARIMAX for wind speed and Ridge for the rest. Its average RMSE gain over the baseline is 15.2% on validation and 12.9% on the 14 test days.
+- **Small differences are ignored:** a metric keeps its type of model unless another one is at least 1% better on validation. Without this, humidity would have switched from Random Forest to SARIMAX over 0.3% and got worse on the test days (RMSE 7.3 instead of 6.1).
 - **Where:** Hopsworks Model Registry, model `lahore_forecaster`. Each version stores the bundle, the chosen model per metric and the full score table, with validation RMSE per metric and the average gain as registry metrics.
 - **Champion/challenger rule:** after each training run, the new forecaster and the current one (the newest registered version) are both scored on the same, latest validation data. The new one is registered only if its average gain over the baseline is strictly higher; otherwise nothing changes. Scoring both on the same data matters because the validation window moves forward as data grows.
 - **Check:** version 1 was downloaded from the registry and gave the same validation score (15.23%), and the rule correctly refused to replace it with an identical forecaster.
@@ -175,6 +184,34 @@ Strongest inputs in version 1 (share of the total effect, 150 validation hours):
 
 - The well-predicted metrics lean on a few sensible inputs. For rain and wind direction the effect is spread thinly over many inputs, which fits their low scores.
 - **Caution:** many inputs are near copies of each other (a value and its 1 h lag). Ridge can give such pairs large opposite weights, so single Ridge inputs should not be read as causes.
+
+### 5.6 Improving the AQI forecast
+Live AQI errors from 24 December were about four times the validation error (see 10.2), so the AQI models were given the day-ahead weather outlook (3.4).
+
+**Random Forest, AQI RMSE.** Each period is forecast by a model trained only on earlier data:
+
+| Period | Naive | Without outlook | With outlook |
+|---|---|---|---|
+| Last winter (Dec 2025 to Feb 2026) | 49.1 | 43.8 | **35.3** |
+| 18 Aug to 4 Dec 2026 | 37.5 | 34.8 | **31.2** |
+| From 5 Dec 2026 | 82.4 | 69.7 | **61.0** |
+
+Week by week, the outlook lowered the error in 30 of 36 weeks.
+
+**New forecaster against version 1**, on data up to 27 December:
+
+| | Version 1 | New |
+|---|---|---|
+| AQI model | LSTM | Random Forest with outlook |
+| AQI RMSE, validation | 33.9 | **31.9** |
+| AQI RMSE, 14 test days | 84.5 | **74.0** |
+| AQI RMSE, live hours since 24 Dec | 121.0 | 121.3 |
+| Average gain over the baseline, validation | 14.6% | **15.2%** |
+| Average gain over the baseline, test | 16.0% | **17.6%** |
+
+- **What it does not fix:** the live hours since 24 December are no better. They cover only two smog events, and both the sudden clearing on the 25th and the new peak on the 26th were missed with the outlook too.
+- **High AQI stays hard:** for hours at AQI 300 or more the error with the outlook is 112, the same as the naive baseline. Such hours are rare in training (291 of the hours tested).
+- **Not tried:** day-ahead pollution forecasts would probably help most, but Open-Meteo's archive has none for Lahore.
 
 ## 6. Agentic layer
 ### 6.1 Graph design and shared state
@@ -244,11 +281,11 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 **Drift log** (`drift_log`, one row per check): time, metric, drift type, score, threshold, drifted or not, number of rows, detail, action.
 
 ## 8. Automation (CI/CD)
-- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
+- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. From 25 to 27 December this gave about one run an hour, all successful, with one hour skipped and filled in by the next run. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
 - **Keys:** stored as GitHub repository secrets, never in the code.
 - **First successful run:** 22 Dec 2026. The backfill saved 18,007 feature rows and 36,064 raw rows to Hopsworks. Reading them back gave one row per hour, matching the local copy.
 - **Training** (`.github/workflows/train.yml`): runs daily at 00:40 UTC (05:40 in Lahore) and can be started by hand with a reason. It reads the features from Hopsworks, trains all five models, applies the champion/challenger rule and uploads the scores and decision as a run artifact.
-- **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. No live drift has started a run so far.
+- **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. This first happened on 26 December (see 10.2).
 
 ## 9. Dashboard
 A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. Tables are kept for 20 minutes, so a visit does not load everything again. Not deployed yet.
@@ -264,15 +301,24 @@ The sky at the top takes its colour from the current AQI level, and the haze get
 | Data | the main charts from the EDA notebook |
 
 ## 10. Agent performance
-First numbers from the live runs of 24 and 25 December. The full evaluation follows once there are more days of live forecasts to compare with what happened.
+First numbers from the live runs of 24 to 27 December. The full evaluation follows once there are more days of live forecasts to compare with what happened.
 ### 10.1 Alert quality
-2 alerts, both for unhealthy air. Not yet compared with the measured values.
+7 alerts by 27 December. Not yet compared with the measured values.
 ### 10.2 Drift detection
-48 checks (24 data, 24 model), no drift. The model checks had too few finished forecasts to judge.
+**First real drift event:** on 26 December at 14:19 UTC, four metrics had recent errors above 1.5 times the validation error. The agent started a training run by itself, and the run finished without errors.
 
-The AQI errors are already large. Over the first 22 finished forecasts the RMSE is 103, three times the validation error. The smog of 24 December reached the AQI cap of 500 where 357 to 405 was forecast, and then cleared faster than forecast. The naive baseline did worse (RMSE 181). If this holds, the check will report model drift once 48 forecasts are finished.
+| Metric | Error ratio, 26 Dec | Error ratio, 27 Dec |
+|---|---|---|
+| Rain amount | 4.8 | 4.1 |
+| Chance of rain | 3.5 | 3.0 |
+| AQI | 2.5 | 3.9 |
+| UV index | 1.6 | 1.7 |
+
+- **Retraining alone did not help.** The new forecaster was not better on validation, so version 1 stayed. The same model types with a few more days of data have the same blind spots.
+- **No data drift was reported.** Only the error check caught the problem, which is why both checks are needed.
+- **AQI:** over the first 75 finished forecasts the RMSE is 131, against 179 for the naive baseline and 34 on validation. The forecasts missed how fast the smog of 24 December cleared (AQI 169 against a forecast of 345 on the 25th at 16:00 UTC), and then a new peak on the 26th (403 against 168).
 ### 10.3 LLM call failures
-4 calls, all accepted on the first try with the main model. No failures, so the fallbacks have only been used in tests.
+16 calls by 27 December, all successful with the main model. No failures, so the fallbacks have only been used in tests.
 
 ## 11. Issues and fixes
 | Date | Issue | Fix |
@@ -290,8 +336,10 @@ The AQI errors are already large. Over the first 22 finished forecasts the RMSE 
 | 22 Dec | First GitHub runs failed: the key secrets held the wrong text, and once Open-Meteo timed out | Keys checked at the start of each run with length and fingerprint; spaces around keys ignored; Open-Meteo given longer timeouts and more retries |
 | 24 Dec | A save that failed on a bad connection left an empty ledger table, and reading it raised an error | A table with nothing saved in it is treated as not there yet; test added |
 | 24 Dec | GitHub started the hourly run only every 4 to 7 hours | No data was lost, because each run reloads the last 4 days. Asking three times an hour did not help: on 25 Dec the runs were still 4 to 5 hours apart. Each run now starts the next one |
+| 26 Dec | Live AQI errors about four times the validation error | Cause: the models could not see tomorrow's weather. Day-ahead weather forecasts added as inputs (3.4, 5.6) |
 
 ## 12. Limitations and future work
 - **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.
 - **Rain and wind:** hour-to-hour changes are mostly not captured.
+- **Extreme smog:** sudden peaks and clearings of AQI are often missed (5.6).
 - **Few live days:** the agents have run since 24 December, so there is little live data to judge them by.

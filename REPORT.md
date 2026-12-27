@@ -251,15 +251,17 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 - **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. No live drift has started a run so far.
 
 ## 9. Dashboard
-A Streamlit app (`app/dashboard.py`) that only reads from Hopsworks. Tables are kept for 20 minutes, so a visit does not load everything again. First simple version, not deployed yet.
+A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. Tables are kept for 20 minutes, so a visit does not load everything again. Not deployed yet.
+
+The sky at the top takes its colour from the current AQI level, and the haze gets thicker as the air gets worse. Text from the language model is always shown as plain text, so it cannot add code to the page.
 
 | Section | Shows |
 |---|---|
 | Forecast | current conditions, active alerts, the news-style report, and charts of the last and next 24 hours for all six metrics |
-| Agent activity | alerts with the three messages, LLM calls, failed calls |
+| Agents | alerts with the three messages, LLM calls, failed calls |
 | Drift | drift events, and each score of the latest check as a share of its limit |
-| Explanations | the ten strongest inputs for each metric (SHAP) |
-| Data analysis | the main charts from the EDA notebook |
+| Why | the ten strongest inputs for each metric (SHAP) |
+| Data | the main charts from the EDA notebook |
 
 ## 10. Agent performance
 First numbers from the live runs of 24 and 25 December. The full evaluation follows once there are more days of live forecasts to compare with what happened.

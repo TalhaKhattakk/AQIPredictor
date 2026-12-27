@@ -9,6 +9,8 @@ from .http import get_json
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 # Past runs of the same models as the forecast API, so history matches live data.
 HISTORY_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
+# The forecast for each hour as it was made one day earlier.
+DAY_AHEAD_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
 WEATHER = {
@@ -52,6 +54,12 @@ def fetch_weather(lat, lon, start: date, end: date):
     recent = start >= date.today() - timedelta(days=60)
     url = FORECAST_URL if recent else HISTORY_URL
     return _hourly(url, lat, lon, start, end, WEATHER, wind_speed_unit="ms")
+
+
+def fetch_day_ahead(lat, lon, start: date, end: date):
+    """Weather for each hour as forecast 24 hours before it. `end` can be tomorrow."""
+    columns = {f"{name}_previous_day1": ours for name, ours in WEATHER.items() if name != "uv_index"}
+    return _hourly(DAY_AHEAD_URL, lat, lon, start, end, columns, wind_speed_unit="ms")
 
 
 def fetch_air_quality(lat, lon, start: date, end: date):

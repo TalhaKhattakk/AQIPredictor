@@ -11,7 +11,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from agentweather import registry, store  # noqa: E402
+from agentweather import outlook, registry, store  # noqa: E402
 from agentweather.agents import graph, llm  # noqa: E402
 
 
@@ -32,7 +32,7 @@ def main():
         version, forecaster = 0, joblib.load(ROOT / "artifacts" / "forecaster.joblib")
         ledger = alert_log = report_log = drift_log = None
     else:
-        features = store.load("weather_features")
+        features = outlook.load_features()
         current = registry.champion()
         if current is None:
             raise SystemExit("No model registered yet. Run scripts/train.py first.")

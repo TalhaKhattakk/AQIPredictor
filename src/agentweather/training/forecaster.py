@@ -13,11 +13,19 @@ def columns(metric):
     return COLUMNS.get(metric, [metric])
 
 
-def best_per_metric(validation_table):
-    """metric -> name of the model with the lowest validation RMSE (the baseline is left out)."""
+def best_per_metric(validation_table, current=None, margin=0.01):
+    """metric -> name of the model with the lowest validation RMSE (the baseline is left out).
+
+    `current` is the choice in use. A metric keeps its type of model unless another one is
+    better by more than `margin`, because smaller differences are mostly chance.
+    """
     table = validation_table[validation_table["model"] != "naive"]
-    best = table.loc[table.groupby("metric")["rmse"].idxmin()]
-    return dict(zip(best["metric"], best["model"]))
+    rmse = table.pivot(index="metric", columns="model", values="rmse")
+    choice = rmse.idxmin(axis=1).to_dict()
+    for metric, model in (current or {}).items():
+        if metric in choice and model in rmse and rmse.loc[metric, model] <= rmse.loc[metric].min() * (1 + margin):
+            choice[metric] = model
+    return choice
 
 
 class Forecaster:

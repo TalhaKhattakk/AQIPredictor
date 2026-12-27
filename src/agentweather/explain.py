@@ -18,7 +18,7 @@ from .training.sarimax import DAY, _inputs, _series
 
 
 def _per_target(model, output, rows):
-    X = rows[model.columns]
+    X = rows[model.inputs(output)]
     fitted = model.models[output]
     if hasattr(fitted, "steps"):  # scaler + linear model; zero is the training average
         scaled = fitted[0].transform(X)
@@ -27,7 +27,7 @@ def _per_target(model, output, rows):
         values = shap.TreeExplainer(fitted).shap_values(X, check_additivity=False)
         if np.ndim(values) == 3:  # classifier: keep the "rain" class
             values = values[:, :, 1]
-    return pd.DataFrame(values, index=rows.index, columns=model.columns)
+    return pd.DataFrame(values, index=rows.index, columns=X.columns)
 
 
 def _lstm(model, output, rows, past, background=100, samples=200):

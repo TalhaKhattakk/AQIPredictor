@@ -7,6 +7,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from ..features import RAIN_MM, feature_columns
+from ..outlook import COLUMNS as OUTLOOK
 from .data import OUTPUTS, truth
 
 LIMITS = {"aqi": (0, 500), "precipitation_mm": (0, None), "rain_probability": (0, 1),
@@ -44,9 +45,11 @@ class PerTarget:
     """One scikit-learn model per output, a classifier for the chance of rain.
 
     Outputs listed in `as_change` are learned as the change from the current value.
+    AQI also gets the weather outlook, if the table has it.
     """
 
     as_change = ()
+    with_outlook = ()  # models saved before the outlook existed have none
 
     def _regressor(self):
         raise NotImplementedError
@@ -54,8 +57,12 @@ class PerTarget:
     def _classifier(self):
         raise NotImplementedError
 
+    def inputs(self, name):
+        return self.columns + (OUTLOOK if name in self.with_outlook else [])
+
     def fit(self, df):
         self.columns = feature_columns(df)
+        self.with_outlook = ("aqi",) if set(OUTLOOK) <= set(df.columns) else ()
         real = truth(df)
         self.models = {}
         for name in OUTPUTS:
@@ -64,13 +71,13 @@ class PerTarget:
             y = real.loc[ok, name]
             if name in self.as_change:
                 y = y - df.loc[ok, name]
-            self.models[name] = model.fit(df.loc[ok, self.columns], y)
+            self.models[name] = model.fit(df.loc[ok, self.inputs(name)], y)
         return self
 
     def predict(self, df, past=None):
-        X = df[self.columns]
         out = pd.DataFrame(index=df.index)
         for name, model in self.models.items():
+            X = df[self.inputs(name)]
             out[name] = model.predict_proba(X)[:, 1] if name == "rain_probability" else model.predict(X)
             if name in self.as_change:
                 out[name] += df[name]

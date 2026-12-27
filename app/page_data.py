@@ -71,6 +71,9 @@ def level(aqi):
 def input_name(feature):
     """pm2_5_lag24 -> PM2.5, 24 h ago"""
     base, detail = feature, ""
+    for start, text in (("next_", ", 24 h forecast"), ("nextday_", ", forecast average of the next 24 h")):
+        if base.startswith(start):
+            base, detail = base[len(start):], text
     for pattern, text in ((r"_lag(\d+)$", "{} h ago"), (r"_mean(\d+)$", "{} h average"),
                           (r"_std(\d+)$", "{} h spread"), (r"_change(\d+)$", "{} h change"),
                           (r"_sum(\d+)$", "{} h total")):

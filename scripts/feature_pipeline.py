@@ -28,6 +28,7 @@ def main():
     raw = pipeline.fetch_sources(start, end)
     df = pipeline.build_features(raw, start, end)
     station = pipeline.fetch_station()
+    day_ahead = pipeline.fetch_outlook(start, end)
 
     out = ROOT / "data"
     out.mkdir(exist_ok=True)
@@ -47,6 +48,8 @@ def main():
     if not args.local:
         store.save("raw_observations", raw_df)
         store.save("weather_features", df)
+        if day_ahead is not None:
+            store.save("weather_outlook", day_ahead)
 
 
 if __name__ == "__main__":

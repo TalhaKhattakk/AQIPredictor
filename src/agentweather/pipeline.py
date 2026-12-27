@@ -49,6 +49,15 @@ def fetch_sources(start, end, live=True):
     return {name: df.loc[start:end] for name, df in raw.items() if df is not None}
 
 
+def fetch_outlook(start, end):
+    """Day-ahead weather forecasts for start until 24 hours after end, or None if unavailable."""
+    city = get_settings().city
+    last = end + pd.Timedelta(hours=get_settings().section("forecast")["horizon_hours"])
+    df = _try("Open-Meteo day-ahead forecast", openmeteo.fetch_day_ahead,
+              city.latitude, city.longitude, start.date(), last.date())
+    return None if df is None else df.loc[start:last].dropna()
+
+
 def build_features(raw, start, end):
     settings = get_settings()
     # Swapping in another source here would save wrong AQI values, so stop instead. The next

@@ -121,7 +121,7 @@ def wind_direction(u, v):
 
 def feature_columns(df):
     skip = {"wind_direction_deg"}  # u and v carry it without the 359 -> 0 jump
-    return [c for c in df.columns if c not in skip and not c.startswith(("target_", "imputed_"))]
+    return [c for c in df.columns if c not in skip and not c.startswith(("target_", "imputed_", "next_", "nextday_"))]
 
 
 def build(frames, start, end, timezone, horizon=24):

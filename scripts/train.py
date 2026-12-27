@@ -14,7 +14,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from agentweather import registry, store  # noqa: E402
+from agentweather import outlook, registry  # noqa: E402
 from agentweather.training import metrics, models  # noqa: E402
 from agentweather.training.data import split, truth  # noqa: E402
 from agentweather.training.forecaster import Forecaster, best_per_metric, mean_gain, should_replace  # noqa: E402
@@ -30,7 +30,7 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
-    df = pd.read_parquet(args.data) if args.data else store.load("weather_features")
+    df = pd.read_parquet(args.data) if args.data else outlook.load_features()
     train, val, test = split(df)
     for name, part in (("train", train), ("validation", val), ("test", test)):
         logging.info("%s: %d rows, %s to %s", name, len(part), part.index[0].date(), part.index[-1].date())
@@ -56,7 +56,8 @@ def main():
     print(shown.pivot(index="metric", columns="model", values="rmse").round(3).to_string())
 
     # the deployed forecaster uses, for each metric, the model that did best on validation
-    forecaster = Forecaster(best_per_metric(shown), fitted)
+    current = None if args.no_registry else registry.champion()
+    forecaster = Forecaster(best_per_metric(shown, current[1].choice if current else None), fitted)
     joblib.dump(forecaster, out / "forecaster.joblib", compress=3)
     gain = mean_gain(forecaster, val, df)
     test_gain = mean_gain(forecaster, test, df)
@@ -66,7 +67,6 @@ def main():
     decision = {"reason": os.getenv("REASON", "manual"), "trained_until": str(train.index[-1]), "validation_gain_pct": gain,
                 "test_gain_pct": test_gain, "choice": forecaster.choice}
     if not args.no_registry:
-        current = registry.champion()
         # both are scored on today's validation data, so the comparison is fair
         decision["champion_version"] = current[0] if current else None
         decision["champion_gain_pct"] = mean_gain(current[1], val, df) if current else None

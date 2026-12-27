@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 TABLES = {
     "raw_observations": (["time_id", "source"], "Hourly readings as each API returned them"),
     "weather_features": (["time_id"], "Cleaned hourly features with 24 hour ahead targets"),
+    "weather_outlook": (["time_id"], "Weather for each hour as forecast one day before it"),
     "forecast_ledger": (["time_id", "metric"], "Every forecast made; time is the hour being forecast"),
     "feature_importance": (["time_id", "metric", "feature"], "SHAP importance of the inputs of the model in use"),
     "alerts": (["time_id", "hazard"], "Hazard alerts with a message for each audience"),

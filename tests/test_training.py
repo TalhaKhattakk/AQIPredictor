@@ -11,16 +11,6 @@ torch = pytest.importorskip("torch")
 from agentweather.training.lstm import LstmModel  # noqa: E402
 
 
-@pytest.fixture(scope="module")
-def table():
-    idx = pd.date_range("2026-01-01", periods=24 * 60, freq="h", tz="UTC", name="time")
-    rng = np.random.default_rng(0)
-    raw = pd.DataFrame(rng.uniform(1, 50, (len(idx), len(features.BASE))), index=idx, columns=features.BASE)
-    raw["precipitation_mm"] = np.where(rng.random(len(idx)) < 0.2, 1.0, 0.0)
-    raw["wind_direction_deg"] = rng.uniform(0, 360, len(idx))
-    return features.build([raw], idx[0], idx[-1], "Asia/Karachi")
-
-
 def test_split_is_in_time_order_without_overlapping_targets(table):
     train, val, test = split(table)
     day = pd.Timedelta(hours=24)
@@ -137,6 +127,17 @@ def test_new_forecaster_must_beat_the_champion(table):
     assert not should_replace(4.0, 6.0)
     _, val, _ = split(table)
     assert mean_gain(models.Naive(), val, table) == pytest.approx(0.0)
+
+
+def test_a_metric_keeps_its_model_unless_another_is_clearly_better():
+    from agentweather.training.forecaster import best_per_metric
+
+    scores = pd.DataFrame([("aqi", "naive", 1.0), ("aqi", "ridge", 30.0), ("aqi", "lstm", 33.0),
+                           ("humidity_pct", "ridge", 6.69), ("humidity_pct", "lstm", 6.70)],
+                          columns=["metric", "model", "rmse"])
+    assert best_per_metric(scores) == {"aqi": "ridge", "humidity_pct": "ridge"}
+    in_use = {"aqi": "lstm", "humidity_pct": "lstm"}
+    assert best_per_metric(scores, in_use) == {"aqi": "ridge", "humidity_pct": "lstm"}
 
 
 def test_shap_values_add_up_to_the_forecast(table):

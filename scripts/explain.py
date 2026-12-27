@@ -15,7 +15,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from agentweather import registry, store  # noqa: E402
+from agentweather import outlook, registry, store  # noqa: E402
 from agentweather.explain import importance  # noqa: E402
 from agentweather.training.data import split  # noqa: E402
 
@@ -49,7 +49,7 @@ def main():
         df = pd.read_parquet(ROOT / "data" / "features_history.parquet")
         version, forecaster = 0, joblib.load(ROOT / "artifacts" / "forecaster.joblib")
     else:
-        df = store.load("weather_features")
+        df = outlook.load_features()
         version, forecaster = registry.champion()
 
     _, val, _ = split(df)

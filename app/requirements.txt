@@ -1,6 +1,5 @@
 # What the dashboard needs (Streamlit Cloud reads this file)
-streamlit>=1.50
-plotly>=5.20
+streamlit>=1.69
 pandas>=2.1
 pyarrow>=15
 python-dotenv>=1.0

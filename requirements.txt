@@ -13,8 +13,7 @@ langgraph>=1.0
 groq>=1.0
 
 # Dashboard
-streamlit>=1.38
-plotly>=5.20
+streamlit>=1.69
 matplotlib>=3.8
 seaborn>=0.13
 

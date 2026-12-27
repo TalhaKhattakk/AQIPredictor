@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentWeather Lahore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap">
+<style>/* style.css */</style>
+</head>
+<body>
+
+<header class="hero" id="hero">
+  <svg class="skyline" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="fog" x1="0" y1="0" x2="0" y2="1"><stop class="fog0" offset="0"/><stop class="fog1" offset=".6"/></linearGradient>
+      <g id="minaret">
+        <path d="M-9 0 L-7 -150 H7 L9 0Z"/><path d="M-13 -150 H13 V-157 H-13Z M-11 -100 H11 V-105 H-11Z"/>
+        <path d="M-9 -157 V-178 H9 V-157Z"/><path d="M-11 -178 C-13 -194 -3 -198 0 -210 C3 -198 13 -194 11 -178Z"/>
+      </g>
+      <path id="dome" d="M-46 0 V-14 C-66 -44 -30 -78 0 -104 C30 -78 66 -44 46 -14 V0Z M-1.500 -100 V-124 H1.500 V-100Z"/>
+      <path id="arch" d="M-14 0 V-30 C-14 -44 -4 -48 0 -54 C4 -48 14 -44 14 -30 V0Z"/>
+    </defs>
+    <circle class="sun" cx="1000" cy="92" r="40"/>
+    <g class="far"><!-- Minar-e-Pakistan and the city behind -->
+      <path transform="translate(68)" d="M1052 420 V352 C1064 330 1070 280 1072 176 H1082 C1084 280 1090 330 1102 352 V420Z M1066 176 H1088 V168 H1066Z M1069 168 C1069 154 1085 154 1085 168Z"/>
+      <path d="M0 420 V352 H64 V336 H120 V360 H190 V344 H262 V366 H330 V420Z M870 420 V362 H930 V346 H990 V366 H1130 V350 H1200 V420Z"/>
+    </g>
+    <rect class="haze" y="120" width="1200" height="300" fill="url(#fog)"/>
+    <g class="mosque" transform="translate(165)">
+      <use href="#minaret" transform="translate(395 420) scale(1.15)"/>
+      <use href="#minaret" transform="translate(865 420) scale(1.15)"/>
+      <path d="M430 420 V318 H575 V286 H685 V318 H830 V420Z"/>
+      <use href="#dome" transform="translate(505 318) scale(.82)"/><use href="#dome" transform="translate(755 318) scale(.82)"/>
+      <use href="#dome" transform="translate(630 286) scale(1.120)"/>
+    </g>
+    <g class="lit" transform="translate(165)">
+      <path d="M595 420 V350 C595 322 622 314 630 300 C638 314 665 322 665 350 V420Z"/>
+      <use href="#arch" x="460" y="420"/><use href="#arch" x="502" y="420"/><use href="#arch" x="544" y="420"/>
+      <use href="#arch" x="716" y="420"/><use href="#arch" x="758" y="420"/><use href="#arch" x="800" y="420"/>
+    </g>
+    <rect class="haze" y="170" width="1200" height="250" fill="url(#fog)"/>
+  </svg>
+  <div class="top">
+    <strong>AgentWeather Lahore</strong>
+    <nav aria-label="Sections">
+      <button data-tab="forecast">Forecast</button><button data-tab="agents">Agents</button>
+      <button data-tab="drift">Drift</button><button data-tab="why">Why</button><button data-tab="data">Data</button>
+    </nav>
+  </div>
+  <div class="now">
+    <h1 id="headline"></h1>
+    <p class="aqi"><b id="aqi"></b><span>AQI now</span></p>
+    <p id="when"></p>
+  </div>
+</header>
+
+<main>
+  <section id="forecast">
+    <div class="scale" id="scale"></div>
+    <dl class="facts" id="facts"></dl>
+    <div id="alert"></div>
+    <h2>The next 24 hours</h2>
+    <p class="key"><i class="past"></i>Past 24 hours <i class="ahead"></i>Forecast</p>
+    <div class="charts" id="charts"></div>
+    <details><summary>Show the forecast as a table</summary><div class="scroll" id="hours"></div></details>
+    <article id="report"></article>
+  </section>
+
+  <section id="agents" hidden>
+    <h2>What the agents have done</h2>
+    <dl class="facts" id="counts"></dl>
+    <h3>Alerts</h3><div id="alerts"></div>
+    <h3>Failed calls</h3><div class="scroll" id="failures"></div>
+    <h3>Calls to the language model</h3><div class="scroll" id="calls"></div>
+  </section>
+
+  <section id="drift" hidden>
+    <h2 id="driftTitle"></h2>
+    <p id="driftNote"></p>
+    <div class="pair">
+      <div><h3>Live data against training data</h3><div class="bars" id="driftData"></div></div>
+      <div><h3>Recent errors against usual errors</h3><div class="bars" id="driftModel"></div><p class="small" id="few"></p></div>
+    </div>
+    <h3>Drift events</h3><div class="scroll" id="events"></div>
+    <details><summary>Show all recent checks</summary><div class="scroll" id="checks"></div></details>
+  </section>
+
+  <section id="why" hidden>
+    <h2>What drives each forecast</h2>
+    <p>The ten inputs with the most influence, as a share of the total effect.</p>
+    <div class="chips" id="whyChips"></div>
+    <div class="bars wide" id="whyBars"></div>
+    <p class="small" id="whyNote"></p>
+  </section>
+
+  <section id="data" hidden>
+    <h2>Two years of Lahore weather</h2>
+    <p>Hourly data since December 2024. The full analysis is in the notebook on GitHub.</p>
+    <div class="chips" id="edaChips"></div>
+    <div id="eda"></div>
+  </section>
+</main>
+
+<footer>
+  <p>AQI follows the US EPA method and comes from Open-Meteo's model data, not from a station in Lahore.
+  The haze over the Badshahi Mosque thickens with the AQI.</p>
+  <a href="https://github.com/TalhaKhattakk/AQIPredictor" target="_blank" rel="noopener">Code and report on GitHub</a>
+</footer>
+
+<script id="payload" type="application/json">/* data */</script>
+<script>/* page.js */</script>
+</body>
+</html>

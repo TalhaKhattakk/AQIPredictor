@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("streamlit")
+import streamlit as st  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from agentweather import store  # noqa: E402
@@ -13,6 +14,8 @@ from agentweather import store  # noqa: E402
 APP = str(Path(__file__).resolve().parents[1] / "app" / "dashboard.py")
 METRICS = ["aqi", "temperature_c", "precipitation_mm", "rain_probability", "humidity_pct",
            "uv_index", "wind_speed_ms", "wind_direction_deg"]
+METRICS_SHOWN = ["aqi", "temperature_c", "rain_probability", "precipitation_mm", "humidity_pct",
+                 "uv_index", "wind_speed_ms", "wind_direction_deg"]
 NOW = pd.Timestamp.now("UTC").floor("h")
 
 
@@ -40,40 +43,45 @@ def tables():
     }
 
 
-def open_page(monkeypatch, page, data):
+def open_page(monkeypatch, data):
     def load(name, missing_ok=False, since=None, columns=None):
         table = data.get(name)
         return table if table is None or columns is None else table[columns]
 
     monkeypatch.setattr(store, "load", load)
-    app = AppTest.from_file(APP, default_timeout=30)
-    app.session_state["section"] = page
-    app.run()
-    import streamlit as st
+    monkeypatch.setattr(store, "_project", lambda: None)
     st.cache_data.clear()
-    assert not app.exception
-    return app
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception and not app.error
+    html = app.get("iframe")[0].proto.srcdoc
+    start = html.index('type="application/json">') + len('type="application/json">')
+    return html, json.loads(html[start:html.index("</script>", start)])
 
 
-def text(app):
-    return json.dumps([str(e.value) for kind in ("markdown", "subheader", "error", "success", "info", "warning", "dataframe")
-                       for e in app.get(kind)])
+def test_page_gets_every_part(monkeypatch):
+    html, data = open_page(monkeypatch, tables())
+    assert "/* style.css */" not in html and "/* page.js */" not in html
+    assert data["report"]["headline"] == "Smog tonight" and data["active"][0]["public"] == "Stay inside"
+    assert [m["key"] for m in data["metrics"]] == METRICS_SHOWN
+    assert all(len(m["ahead"]) == 24 for m in data["metrics"])
+    assert data["metrics"][2]["ahead"][0][1] == 50  # chance of rain in percent
+    assert len(data["drift"]["events"]) == 2 and data["drift"]["latest"][0]["share"] == 200
+    assert data["why"][0]["inputs"] == [["PM2.5, 24 h ago", 40.0]]
+    assert all(c["image"].startswith("data:image/png") for part in data["eda"] for c in part["charts"])
 
 
-@pytest.mark.parametrize("page, expected", [
-    ("Forecast", "Smog tonight"), ("Agent activity", "Failed agent calls"), ("Drift", "training started"),
-    ("Explanations", "Ridge"), ("Data analysis", "Two years")])
-def test_every_page_shows_its_content(monkeypatch, page, expected):
-    app = open_page(monkeypatch, page, tables())
-    assert expected in text(app)
-    assert "could not be loaded" not in text(app)
-
-
-@pytest.mark.parametrize("page", ["Forecast", "Agent activity", "Drift", "Explanations"])
-def test_pages_work_before_anything_is_saved(monkeypatch, page):
-    assert "could not be loaded" not in text(open_page(monkeypatch, page, {}))
+def test_page_works_before_anything_is_saved(monkeypatch):
+    _, data = open_page(monkeypatch, {})
+    assert data["now"] is None and data["alerts"] == [] and data["why"] == [] and data["drift"]["last"] is None
 
 
 def test_account_names_are_removed_from_errors(monkeypatch):
-    shown = text(open_page(monkeypatch, "Agent activity", tables()))
-    assert "limit reached for org" in shown and "abc123" not in shown
+    html, data = open_page(monkeypatch, tables())
+    assert data["failures"][0]["error"] == "limit reached for org" and "abc123" not in html
+
+
+def test_text_from_the_model_cannot_add_html(monkeypatch):
+    made = tables()
+    made["weather_reports"]["headline"] = "</script><script>alert(1)</script>"
+    html, data = open_page(monkeypatch, made)
+    assert "<script>alert" not in html and data["report"]["headline"].startswith("</script>")

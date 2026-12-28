@@ -11,7 +11,7 @@ _Work in progress, last updated 28 December 2026._
 ## 1. Summary
 AgentWeather forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
 
-The model in use beats the naive baseline (the value 24 hours ago) by 15.2% on average on validation and 18.4% on the 14 test days. Temperature, humidity and UV are forecast well, AQI moderately, and rain and wind poorly. Extreme smog is still hard to forecast. The dashboard's public link and the final evaluation of the agents are still to come.
+The model in use beats the naive baseline (the value 24 hours ago) by 15.2% on average on validation and 18.4% on the 14 test days. Temperature, humidity and UV are forecast well, AQI moderately, and rain and wind poorly. Extreme smog is still hard to forecast. In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog did not, and every LLM failure caused on purpose was handled. The dashboard's public link is still to come.
 
 ## 2. Data sources
 | Source | Used for | Live / history | Notes |
@@ -158,9 +158,9 @@ Gain is the drop in RMSE. What the scores say:
 - **What is deployed:** one "forecaster" that uses, for each metric, the model with the lowest validation RMSE. Version 3, in use since 27 December, uses Random Forest for AQI, humidity and UV, SARIMAX for wind speed and Ridge for the rest. Its average RMSE gain over the baseline is 15.2% on validation and 18.4% on the 14 test days. Version 1 (22 December) used the LSTM for AQI.
 - **Small differences are ignored:** a metric keeps its type of model unless another one is at least 1% better on validation. Without this, humidity would have switched from Random Forest to SARIMAX over 0.3% and got worse on the test days (RMSE 7.3 instead of 6.1).
 - **Where:** Hopsworks Model Registry, model `lahore_forecaster`. Each version stores the bundle, the chosen model per metric and the full score table, with validation RMSE per metric and the average gain as registry metrics.
-- **Champion/challenger rule:** after each training run, the new forecaster and the current one (the newest registered version) are both scored on the same, latest validation data. The new one is registered only if its average gain over the baseline is strictly higher; otherwise nothing changes. Scoring both on the same data matters because the validation window moves forward as data grows.
+- **Champion/challenger rule:** after each training run, the new forecaster and the current one (the newest registered version) are both scored on the same, latest validation data. The new one is registered only if its average gain over the baseline is more than 0.1 percentage points higher; otherwise nothing changes. Scoring both on the same data matters because the validation window moves forward as data grows.
 - **Check:** version 1 was downloaded from the registry and gave the same validation score (15.23%), and the rule correctly refused to replace it with an identical forecaster. The daily runs and the drift run up to 27 December also kept version 1. It was replaced only when the weather outlook made a better one possible.
-- **Two versions in one evening:** version 2 was registered on 27 December, and a training run started by the Drift Agent registered version 3 six minutes later. Both were trained on the same data and give the same scores. Version 3 won by 0.001 percentage points, which is only noise between runs. No forecast was made with version 2. A small minimum gain would avoid such needless replacements.
+- **Two versions in one evening:** version 2 was registered on 27 December, and a training run started by the Drift Agent registered version 3 six minutes later. Both were trained on the same data and give the same scores. Version 3 won by 0.001 percentage points, which is only noise between runs. No forecast was made with version 2. The 0.1 point minimum was added on 28 December because of this.
 
 ### 5.5 Explainability (SHAP)
 Every model in use is explained on a sample of validation hours, daily after training (`scripts/explain.py`). Charts are kept with the training run and the top 20 inputs per metric go to the `feature_importance` table. Each single forecast also stores its three strongest inputs.
@@ -260,12 +260,12 @@ Checks at most once every 6 hours. Each check logs every score, drifted or not.
 - **Action:** drift in one input is logged. Model drift in any metric, or data drift in three or more inputs, starts the training workflow, at most once in 24 hours.
 - **Telling the team:** drift appears as a warning at the top of the GitHub run and in the drift log.
 
-**Replay of past data** (40 checks, late August to 21 December 2026):
+**Replay of past data** (40 checks, 26 August to 21 December 2026):
 
 | Limit | Checks with any flag | Checks that would start training |
 |---|---|---|
-| PSI 0.2 | 40 of 40 | 38 of 40 |
-| Limit per metric (used) | 12 of 40 | 0 of 40 |
+| PSI 0.2 | 40 of 40 | 40 of 40 |
+| Limit per metric (used) | 9 of 40 | 0 of 40 |
 
 The price of fewer false alarms is that only large changes are flagged: the AQI limit is about 2.5. Model drift is the more sensitive check, because it looks at the errors directly.
 
@@ -305,9 +305,47 @@ The sky at the top takes its colour from the current AQI level, and the haze get
 | Data | the main charts from the EDA notebook |
 
 ## 10. Agent performance
-First numbers from the live runs of 24 to 28 December. The full evaluation follows once there are more days of live forecasts to compare with what happened.
+Live runs of 24 to 28 December, plus replays of past days to get enough cases. The numbers can be reproduced with `scripts/evaluate_agents.py`.
+
 ### 10.1 Alert quality
-10 alerts by 28 December: 9 for unhealthy air and 1 for fog risk. Not yet compared with the measured values.
+**Live alerts.** 10 alerts by 28 December: 9 for unhealthy air and 1 for fog risk. For 7 of them all 24 hours that followed are known, all about air:
+
+| Result | Alerts |
+|---|---|
+| Level was right | 2 |
+| Level was too high (Extreme announced, Warning or Severe came) | 2 |
+| Level was too low (Warning or Severe announced, Extreme came) | 3 |
+
+Every one of these alerts was justified, because the air was unhealthy each time, but the level was wrong in 5 of 7. All were based on forecasts of version 1. The fog alert was confirmed: humidity reached 100%.
+
+**Live AQI forecasts, hour by hour** (98 hours, all by version 1):
+
+| AQI | Hours measured | Caught by the forecast | False | Caught by "same as yesterday" | False |
+|---|---|---|---|---|---|
+| 151 or more | 93 | 65 | 1 | 80 | 3 |
+| 201 or more | 58 | 26 | 14 | 29 | 28 |
+| 301 or more | 24 | 8 | 8 | 8 | 28 |
+
+The forecast gives far fewer false alarms than the baseline, but catches fewer hours at the lower levels and only a third of the hazardous ones.
+
+**Replay.** The rules were run once a day on the forecasts of version 3 for 125 days it was not trained on (25 August to 27 December), and compared with the same rules run on the measured values:
+
+| Hazard | Days with hazard | Caught | Missed | False alarms | Caught by "same as yesterday" | False |
+|---|---|---|---|---|---|---|
+| Unhealthy air | 125 | 125 | 0 | 0 | 125 | 0 |
+| Strong sun | 48 | 47 | 1 | 0 | 47 | 2 |
+| Heat | 16 | 11 | 5 | 2 | 14 | 3 |
+| Rain likely | 36 | 0 | 36 | 0 | 22 | 14 |
+| Fog risk | 26 | 0 | 26 | 0 | 16 | 9 |
+| Heavy rain | 7 | 0 | 7 | 0 | 1 | 6 |
+
+Cold, dry air and strong wind did not occur in this period, so their rules are only covered by unit tests.
+
+- **Air:** every day had AQI above 100, so an alert is never wrong. What matters is the level. It was right on 89 of 125 days (84 for the baseline), too low on 28 and too high on 8. Of 15 days with Extreme air, 5 were announced as Extreme and 9 as Severe.
+- **Rain and fog alerts do not work yet.** The models stay close to the average: the highest chance of rain they gave was 47%, below the 60% limit, and the highest humidity 94%, below 95%.
+- **Lower limits alone are not enough:** with a limit of 20%, the chance of rain in use would catch 1 of 36 rain days. In a first test the day-ahead weather outlook (3.4) as an extra input helped much more: Random Forest then ranks wet hours well (ROC AUC 0.90 on the test days, 0.47 without it for the Ridge model in use), and a 20% limit would catch 19 of 36 rain days with 3 false alarms.
+
+**Texts.** All 30 messages of the 10 alerts name the hazard, the time and what to do, and follow the fixed advice. Their weak point is tense: two alerts describe a forecast as if it were happening now ("is present around Monday 9 PM").
 ### 10.2 Drift detection
 **First real drift event:** on 26 December at 14:19 UTC, four metrics had recent errors above 1.5 times the validation error. The agent started a training run by itself, and the run finished without errors.
 
@@ -320,10 +358,39 @@ First numbers from the live runs of 24 to 28 December. The full evaluation follo
 
 - **Retraining alone did not help.** The new forecaster was not better on validation, so version 1 stayed. The same model types with a few more days of data have the same blind spots.
 - **Second drift training:** the errors stayed high, so the agent started training again on 27 December at 16:19 UTC, once the 24-hour limit had passed. The result was version 3 (5.4). On 28 December temperature also passed the limit (1.6).
-- **No data drift was reported.** Only the error check caught the problem, which is why both checks are needed.
+- **No data drift was reported.** Only the error check caught the problem, which is why both checks are needed. One reason was a fault in the rain check, found in the evaluation below.
 - **AQI:** over the first 75 finished forecasts the RMSE is 131, against 179 for the naive baseline and 34 on validation. The forecasts missed how fast the smog of 24 December cleared (AQI 169 against a forecast of 345 on the 25th at 16:00 UTC), and then a new peak on the 26th (403 against 168).
+
+**How large must a change be?** For 18 past weeks (August to December), the week's data was shifted by a number of standard deviations. The table shows how many weeks were flagged:
+
+| Input | No change | 0.5 sd | 1 sd | 1.5 sd | 2 sd |
+|---|---|---|---|---|---|
+| AQI | 0 | 2 | 9 | 14 | 18 |
+| Temperature | 1 | 8 | 16 | 18 | 18 |
+| Humidity | 0 | 0 | 4 | 13 | 17 |
+| Rain | 3 | 18 | 18 | 18 | 18 |
+| UV index | 0 | 18 | 18 | 18 | 18 |
+| Wind speed | 1 | 6 | 18 | 18 | 18 |
+
+- **Broken data is found:** AQI at one third (as with a change of source), temperature in Fahrenheit or stuck at one value, humidity as a fraction, wind in km/h and UV stuck at 0 were flagged in all 18 weeks, and doubled AQI in 17.
+- **Small changes are not:** AQI and humidity must move by 1.5 to 2 standard deviations to be flagged reliably.
+- **A fault found this way:** in the dry season over 90% of hours have no rain, and the PSI then put all values into one group and always gave 0. The live week had rain in 20% of hours against 2% in training and still scored 0. Dry and wet hours are now separate groups. The same week scores 0.48, above its limit of 0.44.
+- **Model drift is sensitive:** on days the model was not trained on, 6 of 18 weeks had at least one metric above the 1.5 limit, mostly rain (up to 2.9) and AQI in the late December smog (3.4). The cost is an extra training run, at most one a day, and the champion/challenger rule keeps a model that is not better from going live.
+
 ### 10.3 LLM call failures
-23 calls by 28 December, all successful with the main model, taking 0.8 seconds on average. No failures, so the fallbacks have only been used in tests.
+23 live calls by 28 December, all accepted on the first try with the main model, taking 0.8 seconds on average. As nothing failed live, failures were caused on purpose with an Extreme air alert:
+
+| Failure | Calls | Logged as failed | Alert written by |
+|---|---|---|---|
+| None | 1 | 0 | main model |
+| Main model does not exist (HTTP 404) | 3 | 2 | backup model |
+| Both models do not exist | 4 | 4 | fixed text |
+| No answer in time | 4 | 4 | fixed text |
+| Main model's reply has a wrong AQI | 3 | 2 | backup model |
+| Reply is not JSON | 4 | 4 | fixed text |
+| Empty reply | 4 | 4 | fixed text |
+
+The alert went out with all three messages every time, within 4 seconds plus short waits between tries, and every failed call would be in the failure log. The first four cases used real calls to Groq; the bad replies were made up.
 
 ## 11. Issues and fixes
 | Date | Issue | Fix |
@@ -342,9 +409,12 @@ First numbers from the live runs of 24 to 28 December. The full evaluation follo
 | 24 Dec | A save that failed on a bad connection left an empty ledger table, and reading it raised an error | A table with nothing saved in it is treated as not there yet; test added |
 | 24 Dec | GitHub started the hourly run only every 4 to 7 hours | No data was lost, because each run reloads the last 4 days. Asking three times an hour did not help: on 25 Dec the runs were still 4 to 5 hours apart. Each run now starts the next one |
 | 26 Dec | Live AQI errors about four times the validation error | Cause: the models could not see tomorrow's weather. Day-ahead weather forecasts added as inputs (3.4, 5.6) |
+| 28 Dec | Version 2 was replaced by an identical version 3 after six minutes | A new version now needs a gain at least 0.1 points higher (5.4) |
+| 28 Dec | Drift check for rain always gave 0 in the dry season | Dry and wet hours are counted separately; test added (10.2) |
 
 ## 12. Limitations and future work
 - **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.
 - **Rain and wind:** hour-to-hour changes are mostly not captured.
+- **Rain and fog alerts:** they rarely or never fire, because the forecasts stay close to the average (10.1). Using the weather outlook for these metrics as well is the most promising fix.
 - **Extreme smog:** sudden peaks and clearings of AQI are often missed (5.6).
 - **Few live days:** the agents have run since 24 December, so there is little live data to judge them by.

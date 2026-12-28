@@ -71,7 +71,7 @@ Scores for every model are in the [report](REPORT.md#53-results).
 
 ```
 src/agentweather/     data sources, AQI, features, Hopsworks storage, models
-scripts/              feature_pipeline.py (hourly), backfill.py, train.py, check_setup.py
+scripts/              feature_pipeline.py (hourly), backfill.py, train.py, evaluate_agents.py
 app/                  dashboard: dashboard.py (Streamlit), page/ (HTML, CSS, JavaScript)
 notebooks/eda.ipynb   exploratory analysis of the six metrics
 tests/                pytest tests
@@ -99,6 +99,7 @@ python scripts/backfill.py                   # all past data
 python scripts/train.py                      # train, score, and update the registry if better
 python scripts/explain.py                    # SHAP charts for the model in use
 python scripts/run_agents.py                 # run the agents
+python scripts/evaluate_agents.py alerts     # evaluate the agents (alerts, drift or llm)
 streamlit run app/dashboard.py               # open the dashboard
 python -m pytest                             # tests
 ```

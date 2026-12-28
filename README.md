@@ -1,22 +1,37 @@
-# AQIPredictor
+# AgentWeather: 24-hour air quality and weather forecasts for Lahore
 
-24-hour forecast of air quality and weather for Lahore: AQI, temperature, precipitation
-(amount and chance of rain), humidity, UV index and wind (speed and direction).
+[![Feature pipeline](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/hourly.yml/badge.svg)](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/hourly.yml)
+[![Training](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/train.yml/badge.svg)](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/train.yml)
 
-Work in progress. Details, results and known issues are in the [project report](REPORT.md).
+An automated system that forecasts AQI, temperature, precipitation (amount and chance of
+rain), humidity, UV index and wind (speed and direction) for Lahore 24 hours ahead. New data
+comes in every hour, the models are retrained every day, and four agents write the
+forecasts, alerts and a weather report, and watch for drift.
+
+Method, full results and known issues are in the [project report](REPORT.md).
+
+| Part | Tools |
+|---|---|
+| Data | Open-Meteo, OpenWeather, AQICN |
+| Models | scikit-learn, statsmodels (SARIMAX), PyTorch (LSTM), SHAP |
+| Feature store and model registry | Hopsworks |
+| Agents | LangGraph, Groq |
+| Automation | GitHub Actions |
+| Dashboard | Streamlit with HTML, CSS and JavaScript |
 
 ## How it works
 
 1. **Data** – every hour a GitHub Actions job pulls weather and pollution data for Lahore
-   (Open-Meteo, plus current weather from OpenWeather), builds one row per hour, fills
+   (Open-Meteo, with OpenWeather as a backup and AQICN as a reference), builds one row per hour, fills
    short gaps and adds time, lag and rolling features. AQI is calculated with the US EPA
-   method from PM2.5 and PM10.
+   method from PM2.5 and PM10. The AQI model also gets the weather forecast for the next day.
 2. **Feature store** – raw readings and features are saved to Hopsworks. About two years of
    past data (from December 2024) was loaded with the same code.
 3. **Models** – each metric is forecast 24 hours ahead and compared against a naive
    baseline (the value 24 hours earlier). Models tried: Ridge, Random Forest, SARIMAX and
    an LSTM. The data is split by time, and every model is scored with RMSE, MAE and R².
-4. **Model registry** – for each metric the model with the best validation score is used.
+4. **Model registry** – for each metric the model with the best validation score is used
+   (a switch needs at least a 1% better score).
    This bundle is saved to the Hopsworks Model Registry, and a newly trained one replaces it
    only if it scores better on the same validation data. Training runs every day.
 5. **Explanations** – SHAP shows which inputs each model relies on, and the strongest inputs
@@ -31,24 +46,26 @@ Work in progress. Details, results and known issues are in the [project report](
 7. **Dashboard** – a page in HTML, CSS and JavaScript, served by Streamlit, shows the
    forecasts, the weather report, alerts and agent activity, drift checks, SHAP explanations and the data analysis.
 
-## Results so far
+## Results
 
-Validation data (18 Aug – 5 Dec 2026), best model per metric:
+Scores on validation data (23 Aug – 11 Dec 2026) for the model in use per metric:
 
-| Metric | Best model | RMSE | Baseline RMSE | Better than baseline | R² |
+| Metric | Model | RMSE | Baseline RMSE | Better than baseline | R² |
 |---|---|---|---|---|---|
-| AQI | LSTM | 33.3 | 37.6 | 11% | 0.65 |
-| Temperature (°C) | Ridge | 1.21 | 1.31 | 8% | 0.96 |
-| Humidity (%) | Random Forest | 6.22 | 6.77 | 8% | 0.84 |
-| UV index | Random Forest | 0.215 | 0.255 | 16% | 0.99 |
-| Wind speed (m/s) | SARIMAX | 0.68 | 0.88 | 23% | 0.09 |
-| Wind direction (°) | Ridge | 75.3 | 76.9 | 2% | – |
-| Rain amount (mm) | Ridge | 0.40 | 0.55 | 27% | ≈0 |
-| Chance of rain | Ridge | 0.19 | 0.26 | 26% | ≈0 |
+| AQI | Random Forest | 31.8 | 38.1 | 16% | 0.68 |
+| Temperature (°C) | Ridge | 1.23 | 1.34 | 8% | 0.96 |
+| Humidity (%) | Random Forest | 6.72 | 7.26 | 8% | 0.81 |
+| UV index | Random Forest | 0.202 | 0.225 | 10% | 0.99 |
+| Wind speed (m/s) | SARIMAX | 0.67 | 0.87 | 22% | 0.08 |
+| Wind direction (°) | Ridge | 73.6 | 75.9 | 3% | – |
+| Rain amount (mm) | Ridge | 0.32 | 0.44 | 27% | ≈0 |
+| Chance of rain | Ridge | 0.19 | 0.27 | 27% | ≈0 |
 
-Temperature, humidity and UV are forecast well. Rain and wind beat the baseline but still
-miss most hour-to-hour changes. Chance of rain is scored with the Brier score (shown as RMSE).
-Full scores for every model, including the newest 14 days, are written to `artifacts/scores.csv`.
+On average the forecaster beats the baseline by 15.2% on validation and by 18.4% on the 14
+test days (12 – 26 Dec 2026). Temperature, humidity and UV are forecast well on validation,
+but temperature was 2% worse than the baseline on the test days. Rain and wind beat the
+baseline but still miss most hour-to-hour changes, and sudden smog peaks are often missed. Chance of rain is scored with the Brier score (shown as RMSE).
+Scores for every model are in the [report](REPORT.md#53-results).
 
 ## Project layout
 

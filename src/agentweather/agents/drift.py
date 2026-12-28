@@ -36,6 +36,8 @@ COLUMNS = ["time", "metric", "drift_type", "score", "threshold", "drifted", "sam
 def psi(reference, live, bins=10):
     """Population Stability Index over the deciles of the reference. 0 means the same distribution."""
     edges = np.unique(np.quantile(reference, np.linspace(0, 1, bins + 1)))[1:-1]
+    if len(edges) == 0:  # nearly all values are the same, like rain in the dry season: that value or more
+        edges = np.array([np.nextafter(np.min(reference), np.inf)])
     def shares(values):
         counts = np.bincount(np.searchsorted(edges, values, side="right"), minlength=len(edges) + 1)
         return np.clip(counts / len(values), 1e-3, None)

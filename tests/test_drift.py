@@ -122,3 +122,9 @@ def test_one_broken_agent_does_not_stop_the_others(state, monkeypatch):
     assert crash["agent"] == "alert_agent" and "bug" in crash["error"]
     failed = llm.failures(result["calls"])
     assert failed.set_index("agent").loc["alert_agent", "handled_by"] == "skipped"
+
+
+def test_rain_after_a_dry_reference_counts_as_drift():
+    dry = np.where(np.arange(1000) % 50 == 0, 1.0, 0.0)   # 2% wet hours
+    wet = np.where(np.arange(168) % 5 == 0, 1.0, 0.0)     # 20%
+    assert drift.psi(dry, wet) > 0.2

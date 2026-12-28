@@ -15,6 +15,11 @@ def table(aqi_per_day):
     return pd.DataFrame({"time": hours, "metric": "aqi", "forecast": [v for v in aqi_per_day for _ in range(24)]})
 
 
+def test_measured_fog_needs_more_humidity_than_a_forecast():
+    humid = table([94]).assign(metric="humidity_pct")
+    assert ev.levels(humid) == {"fog_risk": 1} and ev.levels(humid, real=True) == {}
+
+
 def test_alert_days_are_counted_as_caught_missed_and_false():
     compared = ev.compare_days(table([320, 160, 50]), table([250, 50, 160]), DAYS)
     air = ev.summary(compared[compared["hazard"] == "air_quality"])

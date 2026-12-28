@@ -26,6 +26,7 @@ from agentweather.training import metrics  # noqa: E402
 from agentweather.training.data import split, truth  # noqa: E402
 
 DAY = pd.Timedelta(hours=24)
+FOG = 95  # humidity that counts as fog risk when measured; the limit for forecasts is lower
 
 
 def load(name, folder):
@@ -47,15 +48,19 @@ def between(table, start, hours=24):
     return table[(table["time"] >= start) & (table["time"] < start + pd.Timedelta(hours=hours))]
 
 
-def levels(table):
-    return {h["hazard"]: h["level"] for h in rules.find_hazards(table)}
+def levels(table, real=False):
+    return {h["hazard"]: h["level"] for h in rules.find_hazards(table)
+            if not (real and h["hazard"] == "fog_risk" and h["peak_value"] < FOG)}
 
 
-def compare_days(forecast, real, days):
-    """One row per day and hazard: forecast level and measured level, 0 for no hazard."""
+def compare_days(forecast, real, days, copied=False):
+    """One row per day and hazard: forecast level and measured level, 0 for no hazard.
+
+    `copied` means the forecast is yesterday's measured values, which need the limit for those.
+    """
     rows = []
     for day in days:
-        said, was = levels(between(forecast, day)), levels(between(real, day))
+        said, was = levels(between(forecast, day), real=copied), levels(between(real, day), real=True)
         rows += [{"day": day, "hazard": h, "forecast": said.get(h, 0), "measured": was.get(h, 0)}
                  for h in rules.BY_HAZARD]
     return pd.DataFrame(rows)
@@ -77,7 +82,7 @@ def evaluate_alerts(features, forecaster, folder):
     for time, row in load("alerts", folder).sort_index().iterrows():
         window = between(real, time.floor("h"))
         window = window[window["metric"] == row["metric"]]
-        level = levels(window).get(row["hazard"], 0)
+        level = levels(window, real=True).get(row["hazard"], 0)
         values = window["forecast"]
         worst = values.min() if rules.BY_HAZARD[row["hazard"]].below else values.max()
         note = "" if len(values) == 24 else f"  (only {len(values)} of 24 hours known)"
@@ -104,7 +109,7 @@ def evaluate_alerts(features, forecaster, folder):
     starts = pd.date_range(validation.index[0].ceil("D"), features.index[-1] - DAY, freq="D")
     print(f"\nReplay, one check a day, {starts[0].date()} to {starts[-1].date()} ({len(starts)} days)")
     for name, table in (("model in use", predicted), ("same as yesterday", naive)):
-        compared = compare_days(table, real, starts)
+        compared = compare_days(table, real, starts, copied=table is naive)
         print(f"\n{name}\n" + compared.groupby("hazard").apply(summary, include_groups=False).to_string())
         air = compared[compared["hazard"] == "air_quality"]
         print("air quality days, forecast level (rows) against measured level (columns)")

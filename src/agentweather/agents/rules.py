@@ -4,6 +4,10 @@ The rules alone decide whether there is an alert and how serious it is. Sources:
 AQI: US EPA categories. UV: WHO index bands. Wind: Beaufort scale (6, 8, 10).
 Rain: AMS hourly intensity classes. Heat and cold: close to the heat wave and cold wave
 limits used for the plains of Pakistan and India. Humidity: fog risk and very dry air.
+
+Forecasts stay closer to the average than real weather, so the limits for rain and fog are lower
+than the event itself. They were chosen on forecasts for December 2025 to August 2026: at a 20%
+chance in some hour it rained on 45 of 50 days, and at 93% humidity 95% was reached on 57 of 61.
 """
 
 from dataclasses import dataclass
@@ -34,8 +38,8 @@ RULES = [
     Rule("heat", "temperature_c", "High heat", "°C", (35, 40, 45)),
     Rule("cold", "temperature_c", "Cold", "°C", (6, 4, 2), below=True),
     Rule("heavy_rain", "precipitation_mm", "Heavy rain", "mm per hour", (2.5, 7.6, 50)),
-    Rule("rain_likely", "rain_probability", "Rain likely", "% chance", (0.6,)),
-    Rule("fog_risk", "humidity_pct", "Very humid air, fog possible", "% humidity", (95,)),
+    Rule("rain_likely", "rain_probability", "Rain possible", "% chance", (0.2,)),
+    Rule("fog_risk", "humidity_pct", "Very humid air, fog possible", "% humidity", (93,)),
     Rule("dry_air", "humidity_pct", "Very dry air", "% humidity", (15,), below=True),
     Rule("uv", "uv_index", "Strong sun", "UV index", (6, 8, 11)),
     Rule("wind", "wind_speed_ms", "Strong wind", "m/s", (10.8, 17.2, 24.5)),

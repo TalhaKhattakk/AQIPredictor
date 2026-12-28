@@ -79,7 +79,7 @@ def good_reply(model, system, user, *rest):
 @pytest.mark.parametrize("hazard, value, level", [
     ("air_quality", 100, 0), ("air_quality", 101, 1), ("air_quality", 151, 2), ("air_quality", 201, 3),
     ("air_quality", 301, 4), ("cold", 7, 0), ("cold", 4, 2), ("cold", 1, 3), ("heat", 41, 2), ("uv", 11, 3),
-    ("wind", 17.2, 2), ("heavy_rain", 2.4, 0), ("rain_likely", 0.6, 1), ("fog_risk", 96, 1),
+    ("wind", 17.2, 2), ("heavy_rain", 2.4, 0), ("rain_likely", 0.2, 1), ("fog_risk", 92, 0), ("fog_risk", 93, 1),
     ("dry_air", 10, 1), ("heat", float("nan"), 0)])
 def test_rule_levels(hazard, value, level):
     assert rules.BY_HAZARD[hazard].level(value) == level

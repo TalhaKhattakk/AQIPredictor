@@ -12,7 +12,7 @@ from . import llm, rules
 log = logging.getLogger(__name__)
 
 DAY_STARTS = pd.Timedelta(hours=5)  # local time from which the new day's report is due
-RAIN_EXPECTED = 0.3                 # below this chance the hour counts as dry
+RAIN_EXPECTED = rules.BY_HAZARD["rain_likely"].limits[0]  # below this chance the hour counts as dry
 WORDS = (60, 230)
 COLUMNS = ["time", "reason", "headline", "body", "facts", "written_by"]
 COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]

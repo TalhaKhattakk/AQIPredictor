@@ -7,6 +7,7 @@ from agentweather import outlook, pipeline
 from agentweather.features import feature_columns
 from agentweather.sources.http import SourceError
 from agentweather.training import models
+from agentweather.training.data import OUTPUTS
 
 RAW = ["temperature_c", "humidity_pct", "precipitation_mm", "wind_speed_ms", "wind_direction_deg",
        "pressure_hpa", "cloud_cover_pct"]
@@ -55,12 +56,12 @@ def test_real_weather_after_the_forecast_was_made_is_never_used():
     pd.testing.assert_frame_equal(known, outlook.add(b, forecasts(60)).iloc[:50])
 
 
-def test_outlook_is_only_used_for_aqi(table):
+def test_every_output_uses_the_outlook(table):
     df = outlook.add(table, None)
     assert not set(outlook.COLUMNS) & set(feature_columns(df))
     model = models.ForestModel(trees=5).fit(df)
-    assert set(outlook.COLUMNS) <= set(model.inputs("aqi"))
-    assert not set(outlook.COLUMNS) & set(model.inputs("temperature_c"))
+    assert all(set(outlook.COLUMNS) <= set(model.inputs(name)) for name in OUTPUTS)
+    assert not set(outlook.COLUMNS) & set(models.ForestModel(trees=5).fit(table).inputs("aqi"))  # none in the table
 
 
 def test_models_saved_without_an_outlook_still_work(table, tmp_path):

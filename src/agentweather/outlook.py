@@ -1,7 +1,7 @@
-"""Tomorrow's weather as it was forecast a day ahead, used as an extra input for the AQI models.
+"""Tomorrow's weather as it was forecast a day ahead, used as an extra input for Ridge and Random Forest.
 
-Smog builds up in calm air and clears with wind and rain, so today's readings alone say little
-about tomorrow. For past hours we use the forecast that was made the day before, never the
+Today's readings alone say little about a change in the weather, or about smog, which builds up in
+calm air and clears with wind and rain. For past hours we use the forecast that was made the day before, never the
 weather that really came, so training sees the same kind of input as a live forecast.
 """
 

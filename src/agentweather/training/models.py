@@ -45,7 +45,7 @@ class PerTarget:
     """One scikit-learn model per output, a classifier for the chance of rain.
 
     Outputs listed in `as_change` are learned as the change from the current value.
-    AQI also gets the weather outlook, if the table has it.
+    All of them also get the weather outlook, if the table has it.
     """
 
     as_change = ()
@@ -62,7 +62,7 @@ class PerTarget:
 
     def fit(self, df):
         self.columns = feature_columns(df)
-        self.with_outlook = ("aqi",) if set(OUTLOOK) <= set(df.columns) else ()
+        self.with_outlook = tuple(OUTPUTS) if set(OUTLOOK) <= set(df.columns) else ()
         real = truth(df)
         self.models = {}
         for name in OUTPUTS:

@@ -59,6 +59,10 @@ def mean_gain(model, part, past):
     return float(table.loc[table["model"] == "model", "gain_pct"].mean())
 
 
-def should_replace(new_gain, champion_gain):
-    """Champion/challenger rule: a new forecaster goes live only if it does better."""
-    return champion_gain is None or new_gain > champion_gain
+def should_replace(new_gain, champion_gain, margin=0.1):
+    """Champion/challenger rule: a new forecaster goes live only if it does better.
+
+    The gain must be more than `margin` percentage points higher. Two runs on the same data
+    already differ by about 0.001.
+    """
+    return champion_gain is None or new_gain > champion_gain + margin

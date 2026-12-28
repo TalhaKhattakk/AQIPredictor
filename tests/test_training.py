@@ -122,8 +122,9 @@ def test_new_forecaster_must_beat_the_champion(table):
     from agentweather.training.forecaster import mean_gain, should_replace
 
     assert should_replace(5.0, None)
-    assert should_replace(5.0, 4.9)
+    assert should_replace(5.5, 5.0)
     assert not should_replace(5.0, 5.0)
+    assert not should_replace(15.1841, 15.1836)  # noise between two runs
     assert not should_replace(4.0, 6.0)
     _, val, _ = split(table)
     assert mean_gain(models.Naive(), val, table) == pytest.approx(0.0)

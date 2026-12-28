@@ -24,7 +24,8 @@ Method, full results and known issues are in the [project report](REPORT.md).
 1. **Data** – every hour a GitHub Actions job pulls weather and pollution data for Lahore
    (Open-Meteo, with OpenWeather as a backup and AQICN as a reference), builds one row per hour, fills
    short gaps and adds time, lag and rolling features. AQI is calculated with the US EPA
-   method from PM2.5 and PM10. The AQI model also gets the weather forecast for the next day.
+   method from PM2.5 and PM10. Ridge and Random Forest also
+   get the weather forecast for the next day.
 2. **Feature store** – raw readings and features are saved to Hopsworks. About two years of
    past data (from December 2024) was loaded with the same code.
 3. **Models** – each metric is forecast 24 hours ahead and compared against a naive

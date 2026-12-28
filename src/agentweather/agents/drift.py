@@ -4,7 +4,8 @@ Data drift: the last 7 days against training rows from the same time of year, sc
 The common limit of 0.2 does not work here: ordinary weeks differ far more than that, and it
 flagged AQI in over 90% of them. So each metric's limit is what 95% of past weeks stay under.
 
-Model drift: RMSE of the ledger's forecasts over the last 7 days against the validation RMSE.
+Model drift: RMSE of the ledger's forecasts over the last 7 days against the validation RMSE. Only
+forecasts of the version in use count, because an older one had a different usual error.
 
 One flagged metric is logged. Model drift, or data drift in several metrics at once, also starts
 an extra training run.
@@ -95,7 +96,9 @@ def _errors(ledger, features):
     return done.dropna(subset=["error"])
 
 
-def model_drift(ledger, features, forecaster, validation, settings):
+def model_drift(ledger, features, forecaster, validation, settings, version=None):
+    if ledger is not None and version is not None:
+        ledger = ledger[ledger["model_version"] == version]
     if ledger is None or ledger.empty:
         return []
     done = _errors(ledger, features)
@@ -149,7 +152,8 @@ def run(state, start=start_training):
 
     train, validation, _ = split(state["features"])
     data = data_drift(state["features"], train, settings)
-    model = model_drift(state.get("ledger"), state["features"], state["forecaster"], validation, settings)
+    model = model_drift(state.get("ledger"), state["features"], state["forecaster"], validation, settings,
+                        state.get("model_version"))
     data_hits = [r["metric"] for r in data if r["drifted"]]
     model_hits = [r["metric"] for r in model if r["drifted"]]
 

@@ -70,6 +70,15 @@ def test_model_drift_compares_recent_errors_with_validation(table, forecaster):
     assert not few["drifted"] and "too few" in few["detail"]
 
 
+def test_model_drift_ignores_forecasts_of_older_versions(table, forecaster):
+    made = pd.concat([ledger(table, 90).assign(model_version=1), ledger(table, 1, 60).assign(model_version=2)])
+    def check(version):
+        return drift.model_drift(made, table, forecaster, table.iloc[1450:1700], SETTINGS, version)
+    assert check(1)[0]["drifted"]
+    assert not check(2)[0]["drifted"] and check(2)[0]["samples"] == 60
+    assert check(3) == []
+
+
 def test_wind_direction_errors_go_the_short_way_round(table):
     times = table.index[-3:]
     made = pd.DataFrame({"time": times, "metric": "wind_direction_deg",

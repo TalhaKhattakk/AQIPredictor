@@ -31,10 +31,10 @@ if (D.now) {
   const sum = i => air.slice(i, i + 3).reduce((s, d) => s + d[1], 0);
   for (let i = 1; i + 3 <= air.length; i++) if (sum(i) < sum(best)) best = i;
   const from = at(air[best][0]);
-  $("outlook").textContent = (p.level > n.level ? `Getting worse: ${LEVELS[p.level][1].toLowerCase()}, AQI ${p.aqi}, around ${hour(at(p.time))}. `
-    : `No worse in the next 24 hours, with a peak of ${p.aqi} around ${hour(at(p.time))}. `)
-    + (air.length > 2 ? `The cleanest hours are ${day(from)} ${hour(from)} to ${hour(from + 108e5)}, with AQI near ${Math.round(sum(best) / 3)}.` : "");
-  $("when").textContent = `Air quality index on ${full(n.time)}. Forecast updated ${full(D.made)}.`;
+  $("outlook").textContent = (p.level > n.level ? `Expected to reach ${p.aqi} (${LEVELS[p.level][1].toLowerCase()}) around ${hour(at(p.time))}. `
+    : `Highest in the next 24 hours: ${p.aqi} around ${hour(at(p.time))}. `)
+    + (air.length > 2 ? `Lowest on ${day(from)} from ${hour(from)} to ${hour(from + 108e5)}, around ${Math.round(sum(best) / 3)}.` : "");
+  $("when").textContent = `AQI at ${full(n.time)}. Forecast updated ${full(D.made)}.`;
   $("facts").innerHTML = facts([["Temperature", `${n.temperature} °C`], ["Humidity", `${n.humidity}%`], ["Highest chance of rain", `${D.rain}%`],
     ["Wind", `${n.wind} m/s ${compass(n.direction)}`], ["UV index", n.uv]]);
   const of = k => Object.fromEntries(D.metrics.find(m => m.key === k).ahead), temp = of("temperature_c"), rain = of("rain_probability");
@@ -48,10 +48,10 @@ if (D.now) {
     D.metrics[0].ahead.map(([t], i) => [full(t), ...D.metrics.map(m => m.ahead[i] ? m.ahead[i][1].toFixed(m.decimals) : "")]), "");
 } else {
   $("headline").textContent = "No current forecast";
-  $("outlook").textContent = "The last update may have failed. Please check back later.";
+  $("outlook").textContent = "The last update may have failed. Try again later.";
   document.querySelectorAll("#forecast > h2, #forecast > .key, #forecast > details, #forecast > .scroll").forEach(e => e.hidden = true);
 }
-if (D.report) $("report").innerHTML = `<div><h2>${esc(D.report.headline)}</h2><p class="small">Written ${esc(full(D.report.time))} by the Weather Report Agent (${esc(D.report.by)})</p></div>
+if (D.report) $("report").innerHTML = `<div><h2>${esc(D.report.headline)}</h2><p class="small">${esc(full(D.report.time))}, Weather Report Agent (${esc(D.report.by)})</p></div>
   <div>${D.report.body.split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("")}</div>`;
 else $("report").hidden = true;
 
@@ -110,41 +110,41 @@ function chips(box, names, pick) {
 if (D.accuracy.length) chips("accChips", D.accuracy.map(m => m.title), i => {
   const m = D.accuracy[shown = i], unit = m.key === "aqi" ? " points" : m.key === "wind_direction_deg" ? "°" : m.unit ? " " + m.unit : "", places = m.key === "aqi" || m.decimals === 2 ? m.decimals : 1;
   const top = Math.max(m.ours, m.naive) || 1, name = m.key === "aqi" || m.key === "uv_index" ? m.title.replace("Air quality index", "AQI") : m.title;
-  $("accTitle").textContent = `${name} forecasts were off by ${m.ours.toFixed(places)}${unit} on average`;
-  $("accBars").innerHTML = [["Our forecast", m.ours, "ours"], ["Same as yesterday", m.naive, "naive"]].map(([n, v, c]) => `<div class="row"><span>${n}</span><div class="bar"><i class="${c}" style="width:${v / top * 100}%"></i></div><span>${v.toFixed(places)}</span></div>`).join("");
+  $("accTitle").textContent = `Average ${name === "AQI" || name === "UV index" ? name : name.toLowerCase()} error: ${m.ours.toFixed(places)}${unit}`;
+  $("accBars").innerHTML = [["Our forecast", m.ours, "ours"], ["Naive baseline", m.naive, "naive"]].map(([n, v, c]) => `<div class="row"><span>${n}</span><div class="bar"><i class="${c}" style="width:${v / top * 100}%"></i></div><span>${v.toFixed(places)}</span></div>`).join("");
   const gain = Math.round(100 * (1 - m.ours / (m.naive || 1)));
-  $("accNote").textContent = `${gain > 0 ? `${gain}% closer than` : gain < 0 ? `${-gain}% further off than` : "As good as"} expecting the same as 24 hours earlier. Based on ${m.hours} live hours from the last seven days, including forecasts by older model versions.`;
+  $("accNote").textContent = `${gain > 0 ? `${gain}% lower than` : gain < 0 ? `${-gain}% higher than` : "Same as"} the baseline, which repeats the value from 24 hours before. Calculated on ${m.hours} live hours from the last 7 days, across all model versions used in that time.`;
   draw($("accChart"), m, true);
 });
 else { $("accTitle").textContent = "No finished forecasts yet"; document.querySelectorAll("#accuracy > :not(h2)").forEach(e => e.hidden = true); }
 
 // ---- agents
 $("agentList").innerHTML = D.agents.map(a => `<div><h3>${esc(a.name)}</h3><p>${esc(a.does)}</p><p><b>${esc(a.note)}</b></p><p class="small">${a.last ? esc(a.what) + " " + esc(full(a.last)) : "Not active yet"}</p></div>`).join("");
-$("counts").innerHTML = facts([["Forecasts, last 7 days", D.counts.forecasts], ["Alerts", D.counts.alerts], ["Language model calls", D.counts.calls], ["Failed calls", D.counts.failures]]);
+$("counts").innerHTML = facts([["Forecasts, last 7 days", D.counts.forecasts], ["Alerts", D.counts.alerts], ["LLM calls", D.counts.calls], ["Failed calls", D.counts.failures]]);
 $("alerts").innerHTML = D.alerts.map(a => `<details><summary><i class="tag ${esc(a.level).toLowerCase()}">${esc(a.level)}</i><span>${esc(a.facts.replace(/^\w+: /, ""))} <span class="small">${esc(full(a.time))}</span></span></summary>${three(a)}</details>`).join("") || "<p>No alerts so far.</p>";
-$("failures").innerHTML = table(["Time", "Agent", "Model", "Attempt", "Status", "Handled by", "Error"], D.failures.map(f => [full(f.time), f.agent, f.model, f.attempt, f.status, f.handled_by, f.error]), "No call has failed so far.");
+$("failures").innerHTML = table(["Time", "Agent", "Model", "Attempt", "Status", "Handled by", "Error"], D.failures.map(f => [full(f.time), f.agent, f.model, f.attempt, f.status, f.handled_by, f.error]), "No failed calls.");
 $("calls").innerHTML = table(["Time", "Agent", "Model", "Attempt", "Status", "Time taken"], D.calls.map(c => [full(c.time), c.agent, c.model, c.attempt, c.status, `${(c.latency_ms / 1000).toFixed(1)} s`]), "No calls so far.");
 
 // ---- drift
 const V = D.drift, driftRows = rows => rows.map(d => [full(d.time), d.metric, d.type, d.score, d.threshold, d.action, d.detail]);
 const driftHead = ["Time", "Metric", "Type", "Score", "Limit", "Action", "Detail"];
-$("driftTitle").textContent = !V.last ? "No drift checks yet" : V.events.length ? `Drift flagged in ${V.events.length} of ${V.logged} checks` : "No drift found so far";
-$("driftNote").textContent = V.last ? `Last checked ${full(V.last)}. The same drift is logged again at every check while it lasts. Bars show each score as a share of its limit. Past the line counts as drift.` : "";
+$("driftTitle").textContent = !V.last ? "No drift checks yet" : V.events.length ? `Drift detected in ${V.events.length} of ${V.logged} checks` : "No drift detected yet";
+$("driftNote").textContent = V.last ? `Last checked ${full(V.last)}. Ongoing drift is logged at every check. Bars show the score as a percentage of its limit, and anything past the line is drift.` : "";
 const driftBars = rows => {
   const top = Math.max(110, ...rows.map(r => r.share));
-  return rows.map(r => `<div class="row" title="${esc(r.detail)}"><span>${esc(r.metric)}</span><div class="bar"><i class="${r.share > 100 ? "over" : ""}" style="width:${r.share / top * 100}%"></i><b class="limit" style="left:${100 / top * 100}%"></b></div><span>${Math.round(r.share)}%</span></div>`).join("") || "<p>The model in use is too new to judge. This check needs two days of its finished forecasts.</p>";
+  return rows.map(r => `<div class="row" title="${esc(r.detail)}"><span>${esc(r.metric)}</span><div class="bar"><i class="${r.share > 100 ? "over" : ""}" style="width:${r.share / top * 100}%"></i><b class="limit" style="left:${100 / top * 100}%"></b></div><span>${Math.round(r.share)}%</span></div>`).join("") || "<p>Not available yet. It needs 48 hours of results from the current model.</p>";
 };
 $("driftData").innerHTML = driftBars(V.latest.filter(r => r.type === "data"));
 $("driftModel").innerHTML = driftBars(V.latest.filter(r => r.type === "model"));
-$("few").textContent = V.few ? "There are too few finished forecasts to judge yet, so these scores cannot raise an alarm." : "";
-$("events").innerHTML = table(driftHead, driftRows(V.events), "None so far. When drift is found, the action taken is listed here.");
+$("few").textContent = V.few ? "Based on less than 48 hours of results, so these scores do not trigger training." : "";
+$("events").innerHTML = table(driftHead, driftRows(V.events), "No drift events yet.");
 $("checks").innerHTML = table(driftHead, driftRows(V.checks), "None yet.");
 
 // ---- why, data
 chips("whyChips", D.why.map(w => w.title), i => {
   const w = D.why[i], top = w.inputs[0][1];
   $("whyBars").innerHTML = w.inputs.map(([n, s]) => `<div class="row"><span>${esc(n)}</span><div class="bar"><i style="width:${s / top * 100}%"></i></div><span>${s.toFixed(1)}%</span></div>`).join("");
-  $("whyNote").textContent = `Model: ${w.model}. ${w.model === "SARIMAX" ? "SHAP does not support it, so these shares come from its coefficients." : "Measured with SHAP."} Updated ${full(w.time)}.`;
+  $("whyNote").textContent = `Model: ${w.model}. ${w.model === "SARIMAX" ? "Calculated from its coefficients, because SHAP does not support SARIMAX." : "Calculated with SHAP."} Updated ${full(w.time)}.`;
 });
 if (!D.why.length) $("whyNote").textContent = "No explanations saved yet.";
 chips("edaChips", D.eda.map(e => e.name), i => {

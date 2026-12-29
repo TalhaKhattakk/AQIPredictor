@@ -31,13 +31,13 @@ EDA = {
     "AQI": [("aqi_time", "AQI is highest in winter and around midnight"),
             ("aqi_distribution", "About half of all hours are unhealthy or worse"),
             ("aqi_drivers", "AQI rises with humidity and falls with wind and warmth")],
-    "Temperature": [("temperature", "Smooth daily and yearly cycles")],
+    "Temperature": [("temperature", "Clear daily and yearly cycles")],
     "Rain": [("precipitation", "Rain falls in about 5% of hours, mostly in July and August")],
     "Humidity": [("humidity", "High in the monsoon and in winter fog, low in April and May")],
-    "UV index": [("uv", "Zero at night, with a noon peak that is highest in June")],
+    "UV index": [("uv", "Zero at night, peaks at noon, highest in June")],
     "Wind": [("wind", "Mostly light, and calmest in winter")],
-    "All metrics": [("autocorrelation", "How closely each value follows its own past"),
-                    ("correlations", "How the metrics move together")],
+    "All metrics": [("autocorrelation", "Correlation of each metric with its own past values"),
+                    ("correlations", "Correlation between the metrics")],
 }
 # table -> days to read, None for all of it
 TABLES = {"weather_features": 9, "forecast_ledger": 7, "feature_importance": 8, "alerts": None,
@@ -151,18 +151,18 @@ def agent_part(t):
 
     newest = ledger.sort_values("made_at").iloc[-1] if len(ledger) else None
     return [
-        {"name": "Forecast Agent", "does": "Forecasts all metrics 24 hours ahead, every hour.", "what": "Last forecast",
+        {"name": "Forecast Agent", "does": "Runs the model every hour and saves the next 24 hours.", "what": "Last forecast",
          "last": last(ledger, "made_at"),
          "note": "" if newest is None else f"Model version {newest['model_version']} in use"},
-        {"name": "Alert Agent", "does": "Checks the forecast for hazards and writes the warnings.", "what": "Last alert",
+        {"name": "Alert Agent", "does": "Checks the forecast against hazard limits and writes alerts.", "what": "Last alert",
          "last": last(alerts),
          "note": f"{len(alerts)} alerts so far"},
-        {"name": "Weather Report Agent", "does": "Writes the news report, daily and after each alert.", "what": "Last report",
+        {"name": "Weather Report Agent", "does": "Writes a weather report every day and after each alert.", "what": "Last report",
          "last": last(reports),
          "note": f"{len(reports)} reports so far"},
-        {"name": "Drift Agent", "does": "Checks data and errors, and starts extra training.", "what": "Last check",
+        {"name": "Drift Agent", "does": "Checks for data and model drift and can start retraining.", "what": "Last check",
          "last": last(drift),
-         "note": f"{int(drift['drifted'].sum()) if len(drift) else 0} of {len(drift)} checks flagged drift"}]
+         "note": f"{int(drift['drifted'].sum()) if len(drift) else 0} of {len(drift)} checks found drift"}]
 
 
 def alert_rows(alerts):

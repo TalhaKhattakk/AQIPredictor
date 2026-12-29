@@ -2,7 +2,7 @@
 
 _Work in progress, last updated 29 December 2026._
 
-LahoreHawa is the AgentWeather project for Lahore. _Hawa_ is Urdu for air and wind.
+LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an internship project at 10Pearls. _Hawa_ is Urdu for air and wind.
 
 **Repository:** https://github.com/TalhaKhattakk/AQIPredictor
 **Dashboard:** _not deployed yet_
@@ -324,8 +324,8 @@ The picture at the top shows the Badshahi Mosque. The sky takes its colour from 
 | Accuracy | finished live forecasts against what was measured, and their average error against the naive baseline |
 | Agents | what each agent does and its last action, alerts with the three messages, failed calls, LLM calls |
 | Drift | drift events, and each score of the latest check as a share of its limit |
-| Why | the ten strongest inputs for each metric (SHAP) |
-| Data | the main charts from the EDA notebook |
+| SHAP | the ten strongest inputs for each metric (SHAP) |
+| EDA | the main charts from the EDA notebook |
 
 ## 10. Agent performance
 Live runs of 24 to 28 December, plus replays of past days to get enough cases. The numbers can be reproduced with `scripts/evaluate_agents.py`.

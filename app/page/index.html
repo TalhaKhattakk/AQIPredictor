@@ -45,7 +45,7 @@
     <strong>LahoreHawa <span lang="ur" dir="rtl">لاہور ہوا</span></strong>
     <nav aria-label="Sections">
       <button data-tab="forecast">Forecast</button><button data-tab="accuracy">Accuracy</button><button data-tab="agents">Agents</button>
-      <button data-tab="drift">Drift</button><button data-tab="why">Why</button><button data-tab="data">Data</button>
+      <button data-tab="drift">Drift</button><button data-tab="why">SHAP</button><button data-tab="data">EDA</button>
     </nav>
   </div>
   <div class="now">
@@ -59,19 +59,19 @@
   <section id="forecast">
     <dl class="facts" id="facts"></dl>
     <div id="alert"></div>
-    <h2>Air quality, hour by hour</h2>
+    <h2>AQI by hour</h2>
     <div class="scroll"><div class="hours" id="strip"></div></div>
-    <h2>Past two days and the next 24 hours</h2>
-    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>What we had forecast <i class="ahead"></i>Forecast</p>
+    <h2>Last 2 days and next 24 hours</h2>
+    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>Earlier forecast <i class="ahead"></i>Forecast</p>
     <div class="charts" id="charts"></div>
-    <details><summary>Show the forecast as a table</summary><div class="scroll" id="hours"></div></details>
+    <details><summary>Forecast table</summary><div class="scroll" id="hours"></div></details>
     <article id="report"></article>
   </section>
 
   <section id="accuracy" hidden>
     <h2 id="accTitle"></h2>
     <div class="chips" id="accChips"></div>
-    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>Forecast made 24 hours before</p>
+    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>Forecast from 24 hours earlier</p>
     <div class="chart big" id="accChart"><svg role="img" aria-label="Forecast and measured values"></svg><div class="tip" hidden></div></div>
     <h3>Average error</h3>
     <div class="bars wide" id="accBars"></div>
@@ -79,44 +79,46 @@
   </section>
 
   <section id="agents" hidden>
-    <h2>Four agents run every hour</h2>
+    <h2>Agent activity</h2>
     <div class="agents" id="agentList"></div>
     <dl class="facts" id="counts"></dl>
     <h3>Alerts</h3><div id="alerts"></div>
     <h3>Failed calls</h3><div class="scroll" id="failures"></div>
-    <details><summary>Show the calls to the language model</summary><div class="scroll" id="calls"></div></details>
+    <details><summary>LLM calls</summary><div class="scroll" id="calls"></div></details>
   </section>
 
   <section id="drift" hidden>
     <h2 id="driftTitle"></h2>
     <p id="driftNote"></p>
     <div class="pair">
-      <div><h3>Live data against training data</h3><div class="bars" id="driftData"></div></div>
-      <div><h3>Recent errors against usual errors</h3><div class="bars" id="driftModel"></div><p class="small" id="few"></p></div>
+      <div><h3>Data drift (live data vs training data)</h3><div class="bars" id="driftData"></div></div>
+      <div><h3>Model drift (recent error vs validation error)</h3><div class="bars" id="driftModel"></div><p class="small" id="few"></p></div>
     </div>
     <h3>Drift events</h3><div class="scroll" id="events"></div>
-    <details><summary>Show all recent checks</summary><div class="scroll" id="checks"></div></details>
+    <details><summary>All recent checks</summary><div class="scroll" id="checks"></div></details>
   </section>
 
   <section id="why" hidden>
-    <h2>What drives each forecast</h2>
-    <p>The ten inputs with the most influence, as a share of the total effect.</p>
+    <h2>Feature importance</h2>
+    <p>Top 10 inputs for each metric, as a share of the total SHAP effect.</p>
     <div class="chips" id="whyChips"></div>
     <div class="bars wide" id="whyBars"></div>
     <p class="small" id="whyNote"></p>
   </section>
 
   <section id="data" hidden>
-    <h2>Two years of Lahore weather</h2>
-    <p>Hourly data since December 2024. The full analysis is in the notebook on GitHub.</p>
+    <h2>Exploratory data analysis</h2>
+    <p>Hourly Lahore data from December 2024 onwards. The full notebook is on GitHub.</p>
     <div class="chips" id="edaChips"></div>
     <div id="eda"></div>
   </section>
 </main>
 
 <footer>
-  <p>LahoreHawa is the AgentWeather project for Lahore. Hawa is Urdu for air and wind. AQI follows the US EPA method and comes from Open-Meteo's model data, not from a station in Lahore.
-  The haze over the Badshahi Mosque thickens with the AQI.</p>
+  <div>
+    <p>Built by Talha Khattak as an internship project at 10Pearls.</p>
+    <p>AQI uses the US EPA formula with Open-Meteo model data, not readings from a station in Lahore.</p>
+  </div>
   <a href="https://github.com/TalhaKhattakk/AQIPredictor" target="_blank" rel="noopener">Code and report on GitHub</a>
 </footer>
 

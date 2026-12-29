@@ -106,3 +106,7 @@ python scripts/evaluate_agents.py alerts     # evaluate the agents (alerts, drif
 streamlit run app/dashboard.py               # open the dashboard
 python -m pytest                             # tests
 ```
+
+## About
+
+Built by Talha Khattak as an internship project at 10Pearls.

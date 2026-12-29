@@ -107,7 +107,7 @@ td.long { white-space: normal; min-width: 260px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 24px; } .chips button { border: 1px solid var(--line); }
 figure { margin: 0 0 40px; } figcaption { font-size: 20px; font-weight: 600; margin-bottom: 10px; } img { max-width: 100%; display: block; }
 footer { border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); display: flex; flex-wrap: wrap; gap: 10px 40px; justify-content: space-between; }
-footer a { color: var(--ink); }
+footer p:first-child { color: var(--ink); font-weight: 600; } footer a { color: var(--ink); }
 
 @media (max-width: 900px) { .chart, .chart:nth-child(n+5) { grid-column: span 6; } .chart:last-child { grid-column: 1 / -1 !important; } .pair, article { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {

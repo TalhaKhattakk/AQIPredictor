@@ -316,7 +316,7 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 ## 9. Dashboard
 A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. Tables are kept for 20 minutes, so a visit does not load everything again. Not deployed yet.
 
-The picture at the top shows the Badshahi Mosque. The sky takes its colour from the current AQI level, the haze gets thicker as the air gets worse, and after dark the scene turns to night. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
+The photo at the top shows the Badshahi Mosque (by Aryan Ghauri, free under the Unsplash License). It is darker at night, and a coloured dot shows the current AQI level. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
 
 | Section | Shows |
 |---|---|

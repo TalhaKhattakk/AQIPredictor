@@ -1,5 +1,6 @@
 """LahoreHawa dashboard: shows our own HTML page (app/page) with the latest data from Hopsworks."""
 
+import base64
 import json
 import os
 import sys
@@ -49,7 +50,8 @@ def build(data):
     # "<" is escaped so no text in the data can close the script tag
     payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     page = read("index.html").replace("/* style.css */", read("style.css")).replace("/* page.js */", read("page.js"))
-    return page.replace("/* data */", payload)
+    photo = base64.b64encode((APP / "page" / "lahore.jpg").read_bytes()).decode()
+    return page.replace('src="lahore.jpg"', f'src="data:image/jpeg;base64,{photo}"').replace("/* data */", payload)
 
 
 st.set_page_config(page_title="LahoreHawa", page_icon=":material/air:", layout="wide")

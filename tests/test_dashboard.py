@@ -60,7 +60,7 @@ def open_page(monkeypatch, data):
 
 def test_page_gets_every_part(monkeypatch):
     html, data = open_page(monkeypatch, tables())
-    assert "/* style.css */" not in html and "/* page.js */" not in html
+    assert "/* style.css */" not in html and "/* page.js */" not in html and 'src="lahore.jpg"' not in html
     assert data["report"]["headline"] == "Smog tonight" and data["active"][0]["public"] == "Stay inside"
     assert [m["key"] for m in data["metrics"]] == METRICS_SHOWN
     assert all(len(m["ahead"]) == 24 for m in data["metrics"])

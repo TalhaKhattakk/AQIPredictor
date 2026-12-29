@@ -3,8 +3,8 @@ const D = JSON.parse(document.getElementById("payload").textContent);
 const $ = id => document.getElementById(id);
 // everything from the database or the language model is text, never HTML
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const LEVELS = [[50, "Good", "#00c853"], [100, "Moderate", "#ffd600"], [150, "Unhealthy for sensitive groups", "#ff7e00"],
-                [200, "Unhealthy", "#e53935"], [300, "Very unhealthy", "#8f3f97"], [500, "Hazardous", "#7e0023"]];
+const LEVELS = [[50, "Good", "#34c759"], [100, "Moderate", "#ffcc00"], [150, "Unhealthy for sensitive groups", "#ff9500"],
+                [200, "Unhealthy", "#ff3b30"], [300, "Very unhealthy", "#a04fc4"], [500, "Hazardous", "#8a1538"]];
 // times arrive as Lahore wall clock time; reading them as UTC keeps them that way in every browser
 const at = t => Date.parse(t + "Z");
 const show = (t, o) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(t);
@@ -23,7 +23,7 @@ const levelOf = v => LEVELS.findIndex(l => Math.round(v) <= l[0]);
 const day = t => show(t, { weekday: "long" });
 if (D.now) {
   const n = D.now, p = D.peak, air = D.metrics[0].ahead, h = +n.time.slice(11, 13);
-  $("hero").classList.add("l" + n.level);
+  $("hero").style.setProperty("--level", LEVELS[n.level][2]);
   $("hero").classList.toggle("night", h < 6 || h >= 18);
   $("aqi").textContent = n.aqi;
   $("headline").textContent = LEVELS[n.level][1];
@@ -42,8 +42,8 @@ if (D.now) {
   $("strip").innerHTML = air.map(([t, v], i) => `<div title="${LEVELS[levelOf(v)][1]}"><div class="col"><b>${Math.round(v)}</b><i style="height:${v / top * 100}%;background:${LEVELS[levelOf(v)][2]}"></i></div>
     <span>${hour(at(t))}</span><span>${Math.round(temp[t])}°</span><span class="${rain[t] >= 20 ? "wet" : ""}">${Math.round(rain[t])}%</span></div>`).join("")
     + `<p>Time<br>Temperature<br>Chance of rain</p>`;
-  $("alert").innerHTML = D.active.map(a => `<div class="warn ${esc(a.level).toLowerCase()}"><h2>${esc(a.facts.split(". ")[0])}</h2>${three(a)}</div>`).join("");
-  $("charts").innerHTML = D.metrics.map((m, i) => `<div class="chart ${i ? "" : "big"}"><h3>${esc(m.title)} <span>${esc(m.unit)}</span></h3><svg role="img" aria-label="${esc(m.title)}, past and next 24 hours"></svg><div class="tip" hidden></div></div>`).join("");
+  $("alert").innerHTML = D.active.map(a => `<div class="warn card"><i class="tag ${esc(a.level).toLowerCase()}">${esc(a.level)}</i><h2>${esc(a.facts.split(". ")[0].replace(/^\w+: /, ""))}</h2>${three(a)}</div>`).join("");
+  $("charts").innerHTML = D.metrics.map((m, i) => `<div class="chart card ${i ? "" : "big"}"><h3>${esc(m.title)} <span>${esc(m.unit)}</span></h3><svg role="img" aria-label="${esc(m.title)}, past and next 24 hours"></svg><div class="tip" hidden></div></div>`).join("");
   $("hours").innerHTML = table(["Time", ...D.metrics.map(m => m.title + (m.unit ? ` (${m.unit})` : ""))],
     D.metrics[0].ahead.map(([t], i) => [full(t), ...D.metrics.map(m => m.ahead[i] ? m.ahead[i][1].toFixed(m.decimals) : "")]), "");
 } else {
@@ -89,7 +89,7 @@ function draw(box, m, big) {
     const t = xs.reduce((a, b) => Math.abs(X(b) - x) < Math.abs(X(a) - x) ? b : a), px = X(t);
     cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
     tip.textContent = `${show(t, { weekday: "short" })} ${hour(t)}: ` + ["measured", "had forecast", "forecast"].map((w, i) => look[i].has(t) ? `${w} ${say(look[i].get(t))}` : "").filter(Boolean).join(", ");
-    tip.hidden = false; tip.style.left = Math.min(Math.max(px - tip.offsetWidth / 2, 0), W - tip.offsetWidth) + "px";
+    tip.hidden = false; tip.style.left = svg.getBoundingClientRect().left - box.getBoundingClientRect().left + Math.min(Math.max(px - tip.offsetWidth / 2, 0), W - tip.offsetWidth) + "px";
   };
   svg.onpointerleave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
 }
@@ -119,7 +119,7 @@ if (D.accuracy.length) chips("accChips", D.accuracy.map(m => m.title), i => {
 else { $("accTitle").textContent = "No finished forecasts yet"; document.querySelectorAll("#accuracy > :not(h2)").forEach(e => e.hidden = true); }
 
 // ---- agents
-$("agentList").innerHTML = D.agents.map(a => `<div><h3>${esc(a.name)}</h3><p>${esc(a.does)}</p><p><b>${esc(a.note)}</b></p><p class="small">${a.last ? esc(a.what) + " " + esc(full(a.last)) : "Not active yet"}</p></div>`).join("");
+$("agentList").innerHTML = D.agents.map(a => `<div class="card"><h3>${esc(a.name)}</h3><p>${esc(a.does)}</p><p><b>${esc(a.note)}</b></p><p class="small">${a.last ? esc(a.what) + " " + esc(full(a.last)) : "Not active yet"}</p></div>`).join("");
 $("counts").innerHTML = facts([["Forecasts, last 7 days", D.counts.forecasts], ["Alerts", D.counts.alerts], ["LLM calls", D.counts.calls], ["Failed calls", D.counts.failures]]);
 $("alerts").innerHTML = D.alerts.map(a => `<details><summary><i class="tag ${esc(a.level).toLowerCase()}">${esc(a.level)}</i><span>${esc(a.facts.replace(/^\w+: /, ""))} <span class="small">${esc(full(a.time))}</span></span></summary>${three(a)}</details>`).join("") || "<p>No alerts so far.</p>";
 $("failures").innerHTML = table(["Time", "Agent", "Model", "Attempt", "Status", "Handled by", "Error"], D.failures.map(f => [full(f.time), f.agent, f.model, f.attempt, f.status, f.handled_by, f.error]), "No failed calls.");
@@ -148,7 +148,7 @@ chips("whyChips", D.why.map(w => w.title), i => {
 });
 if (!D.why.length) $("whyNote").textContent = "No explanations saved yet.";
 chips("edaChips", D.eda.map(e => e.name), i => {
-  $("eda").innerHTML = D.eda[i].charts.map(c => `<figure><figcaption>${esc(c.text)}</figcaption><img alt="${esc(c.text)}" src="${c.image}"></figure>`).join("");
+  $("eda").innerHTML = D.eda[i].charts.map(c => `<figure class="card"><figcaption>${esc(c.text)}</figcaption><img alt="${esc(c.text)}" src="${c.image}"></figure>`).join("");
 });
 
 // ---- sections

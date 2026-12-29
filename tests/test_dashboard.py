@@ -27,7 +27,7 @@ def tables():
     return {
         "weather_features": pd.DataFrame({m: np.linspace(1, 90, len(past)) for m in METRICS}, index=past),
         "forecast_ledger": pd.DataFrame([
-            {"time": t, "metric": m, "forecast": 0.5, "made_at": NOW} for t in ahead for m in METRICS]).set_index("time"),
+            {"time": t, "metric": m, "forecast": 0.5, "made_at": NOW, "model_version": 4} for t in past[-3:].append(ahead) for m in METRICS]).set_index("time"),
         "alerts": pd.DataFrame([{
             "time": NOW, "hazard": "air_quality", "level_name": "Extreme", "ends": ahead[-1], "facts": "facts",
             "public": "Stay inside", "sensitive_groups": "s", "outdoor_workers": "o", "written_by": "m"}]).set_index("time"),
@@ -65,14 +65,31 @@ def test_page_gets_every_part(monkeypatch):
     assert [m["key"] for m in data["metrics"]] == METRICS_SHOWN
     assert all(len(m["ahead"]) == 24 for m in data["metrics"])
     assert data["metrics"][2]["ahead"][0][1] == 50  # chance of rain in percent
+    assert all(len(m["earlier"]) == 3 for m in data["metrics"])
+    assert [a["name"] for a in data["agents"]] == ["Forecast Agent", "Alert Agent", "Weather Report Agent", "Drift Agent"]
+    assert data["agents"][0]["note"] == "Model version 4 in use" and data["active"][0]["level"] == "Extreme"
     assert len(data["drift"]["events"]) == 2 and data["drift"]["latest"][0]["share"] == 200
     assert data["why"][0]["inputs"] == [["PM2.5, 24 h ago", 40.0]]
     assert all(c["image"].startswith("data:image/png") for part in data["eda"] for c in part["charts"])
 
 
+def test_accuracy_compares_with_measured_values_and_yesterday(monkeypatch):
+    made = tables()
+    past = made["weather_features"]
+    past["wind_direction_deg"] = 350.0
+    ledger = made["forecast_ledger"]
+    ledger.loc[ledger["metric"] == "wind_direction_deg", "forecast"] = 10.0
+    _, data = open_page(monkeypatch, made)
+    parts = {p["key"]: p for p in data["accuracy"]}
+    assert "rain_probability" not in parts and parts["aqi"]["hours"] == 3
+    assert parts["aqi"]["ours"] == pytest.approx((past["aqi"].iloc[-3:] - 0.5).mean(), abs=0.01)
+    assert parts["aqi"]["naive"] == pytest.approx(89 / 30 * 24, abs=0.01)
+    assert parts["wind_direction_deg"]["ours"] == 20  # across north, not 340
+
+
 def test_page_works_before_anything_is_saved(monkeypatch):
     _, data = open_page(monkeypatch, {})
-    assert data["now"] is None and data["alerts"] == [] and data["why"] == [] and data["drift"]["last"] is None
+    assert data["now"] is None and data["accuracy"] == [] and data["alerts"] == [] and data["why"] == [] and data["drift"]["last"] is None
 
 
 def test_account_names_are_removed_from_errors(monkeypatch):

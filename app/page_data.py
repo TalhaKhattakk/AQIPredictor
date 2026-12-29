@@ -40,7 +40,7 @@ EDA = {
                     ("correlations", "How the metrics move together")],
 }
 # table -> days to read, None for all of it
-TABLES = {"weather_features": 2, "forecast_ledger": 3, "feature_importance": 8, "alerts": None,
+TABLES = {"weather_features": 9, "forecast_ledger": 7, "feature_importance": 8, "alerts": None,
           "weather_reports": None, "drift_log": None, "agent_calls": None, "agent_failures": None}
 
 
@@ -88,20 +88,27 @@ def input_name(feature):
     return names.get(base, base.replace("_", " ").capitalize()) + detail
 
 
+def points(times, values):
+    return [[local(t), round(float(v), 3)] for t, v in zip(times, values)]
+
+
 def forecast_part(past, ledger, now):
     ahead = ledger[ledger["time"] > now] if len(ledger) else ledger
     if past.empty or ahead.empty:
         return {"now": None}
-    past = past[past["time"] > past["time"].max() - pd.Timedelta(hours=24)]
+    past = past[past["time"] > past["time"].max() - pd.Timedelta(hours=48)]
+    earlier = ledger[ledger["time"].between(past["time"].min(), past["time"].max())]
     metrics = []
     for key, (title, unit, decimals) in METRICS.items():
         scale = 100 if key == "rain_probability" else 1
         rows = ahead[ahead["metric"] == key].sort_values("time")
         before = past[["time", key]].dropna() if key in past else past[:0]
+        old = earlier[earlier["metric"] == key].sort_values("time")
         metrics.append({
             "key": key, "title": title, "unit": unit, "decimals": decimals,
-            "past": [[local(t), round(float(v), 3)] for t, v in before.itertuples(index=False)] if len(before) else [],
-            "ahead": [[local(t), round(float(v) * scale, 3)] for t, v in zip(rows["time"], rows["forecast"])]})
+            "past": points(before["time"], before[key]) if len(before) else [],
+            "earlier": points(old["time"], old["forecast"] * scale),
+            "ahead": points(rows["time"], rows["forecast"] * scale)})
     latest = past.iloc[-1]
     aqi = ahead[ahead["metric"] == "aqi"].set_index("time")["forecast"]
     return {
@@ -114,8 +121,52 @@ def forecast_part(past, ledger, now):
         "made": local(ledger["made_at"].max()), "metrics": metrics}
 
 
+def accuracy_part(features, ledger):
+    """Finished forecasts against what was measured, and against simply repeating yesterday."""
+    if features.empty or ledger.empty:
+        return []
+    real, parts = features.set_index("time").sort_index(), []
+    for key, (title, unit, decimals) in METRICS.items():
+        if key not in real:  # chance of rain has no measured value to compare with
+            continue
+        made = ledger[ledger["metric"] == key].set_index("time")["forecast"]
+        both = pd.DataFrame({"real": real[key], "made": made, "naive": real[key].shift(freq="24h")}).dropna()
+        if both.empty:
+            continue
+        miss = both[["made", "naive"]].sub(both["real"], axis=0).abs()
+        if key == "wind_direction_deg":
+            miss = miss.where(miss <= 180, 360 - miss)
+        parts.append({"key": key, "title": title, "unit": unit, "decimals": decimals, "hours": len(both),
+                      "past": points(both.index, both["real"]), "earlier": points(both.index, both["made"]), "ahead": [],
+                      "ours": round(miss["made"].mean(), 3), "naive": round(miss["naive"].mean(), 3)})
+    return parts
+
+
+def agent_part(t):
+    """What each agent does, and the last thing it did."""
+    ledger, alerts, reports, drift = (t[n] for n in ("forecast_ledger", "alerts", "weather_reports", "drift_log"))
+
+    def last(table, column="time"):
+        return local(table[column].max()) if len(table) else None
+
+    newest = ledger.sort_values("made_at").iloc[-1] if len(ledger) else None
+    return [
+        {"name": "Forecast Agent", "does": "Forecasts all metrics 24 hours ahead, every hour.", "what": "Last forecast",
+         "last": last(ledger, "made_at"),
+         "note": "" if newest is None else f"Model version {newest['model_version']} in use"},
+        {"name": "Alert Agent", "does": "Checks the forecast for hazards and writes the warnings.", "what": "Last alert",
+         "last": last(alerts),
+         "note": f"{len(alerts)} alerts so far"},
+        {"name": "Weather Report Agent", "does": "Writes the news report, daily and after each alert.", "what": "Last report",
+         "last": last(reports),
+         "note": f"{len(reports)} reports so far"},
+        {"name": "Drift Agent", "does": "Checks data and errors, and starts extra training.", "what": "Last check",
+         "last": last(drift),
+         "note": f"{int(drift['drifted'].sum()) if len(drift) else 0} of {len(drift)} checks flagged drift"}]
+
+
 def alert_rows(alerts):
-    return [{"time": local(a["time"]), "facts": a["facts"], "public": a["public"],
+    return [{"time": local(a["time"]), "level": a["level_name"], "facts": a["facts"], "public": a["public"],
              "sensitive": a["sensitive_groups"], "workers": a["outdoor_workers"]} for _, a in alerts.iterrows()]
 
 
@@ -183,6 +234,7 @@ def collect():
         report = None
     return {
         **forecast_part(t["weather_features"], t["forecast_ledger"], now),
+        "accuracy": accuracy_part(t["weather_features"], t["forecast_ledger"]), "agents": agent_part(t),
         "active": alert_rows(active), "alerts": alert_rows(alerts.head(20)), "report": report,
         "counts": {"forecasts": len(t["forecast_ledger"]), "alerts": len(alerts),
                    "calls": len(t["agent_calls"]), "failures": len(t["agent_failures"])},

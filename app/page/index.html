@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AgentWeather Lahore</title>
+<title>LahoreHawa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Noto+Nastaliq+Urdu:wght@700&display=swap">
 <style>/* style.css */</style>
 </head>
 <body>
@@ -42,37 +42,49 @@
     <rect class="haze" y="170" width="1200" height="250" fill="url(#fog)"/>
   </svg>
   <div class="top">
-    <strong>AgentWeather Lahore</strong>
+    <strong>LahoreHawa <span lang="ur" dir="rtl">لاہور ہوا</span></strong>
     <nav aria-label="Sections">
-      <button data-tab="forecast">Forecast</button><button data-tab="agents">Agents</button>
+      <button data-tab="forecast">Forecast</button><button data-tab="accuracy">Accuracy</button><button data-tab="agents">Agents</button>
       <button data-tab="drift">Drift</button><button data-tab="why">Why</button><button data-tab="data">Data</button>
     </nav>
   </div>
   <div class="now">
-    <h1 id="headline"></h1>
-    <p class="aqi"><b id="aqi"></b><span>AQI now</span></p>
-    <p id="when"></p>
+    <h1><b id="aqi"></b> <span id="headline"></span></h1>
+    <p id="outlook"></p>
+    <p class="small" id="when"></p>
   </div>
 </header>
 
 <main>
   <section id="forecast">
-    <div class="scale" id="scale"></div>
     <dl class="facts" id="facts"></dl>
     <div id="alert"></div>
-    <h2>The next 24 hours</h2>
-    <p class="key"><i class="past"></i>Past 24 hours <i class="ahead"></i>Forecast</p>
+    <h2>Air quality, hour by hour</h2>
+    <div class="scroll"><div class="hours" id="strip"></div></div>
+    <h2>Past two days and the next 24 hours</h2>
+    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>What we had forecast <i class="ahead"></i>Forecast</p>
     <div class="charts" id="charts"></div>
     <details><summary>Show the forecast as a table</summary><div class="scroll" id="hours"></div></details>
     <article id="report"></article>
   </section>
 
+  <section id="accuracy" hidden>
+    <h2 id="accTitle"></h2>
+    <div class="chips" id="accChips"></div>
+    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>Forecast made 24 hours before</p>
+    <div class="chart big" id="accChart"><svg role="img" aria-label="Forecast and measured values"></svg><div class="tip" hidden></div></div>
+    <h3>Average error</h3>
+    <div class="bars wide" id="accBars"></div>
+    <p class="small" id="accNote"></p>
+  </section>
+
   <section id="agents" hidden>
-    <h2>What the agents have done</h2>
+    <h2>Four agents run every hour</h2>
+    <div class="agents" id="agentList"></div>
     <dl class="facts" id="counts"></dl>
     <h3>Alerts</h3><div id="alerts"></div>
     <h3>Failed calls</h3><div class="scroll" id="failures"></div>
-    <h3>Calls to the language model</h3><div class="scroll" id="calls"></div>
+    <details><summary>Show the calls to the language model</summary><div class="scroll" id="calls"></div></details>
   </section>
 
   <section id="drift" hidden>
@@ -103,7 +115,7 @@
 </main>
 
 <footer>
-  <p>AQI follows the US EPA method and comes from Open-Meteo's model data, not from a station in Lahore.
+  <p>LahoreHawa is the AgentWeather project for Lahore. Hawa is Urdu for air and wind. AQI follows the US EPA method and comes from Open-Meteo's model data, not from a station in Lahore.
   The haze over the Badshahi Mosque thickens with the AQI.</p>
   <a href="https://github.com/TalhaKhattakk/AQIPredictor" target="_blank" rel="noopener">Code and report on GitHub</a>
 </footer>

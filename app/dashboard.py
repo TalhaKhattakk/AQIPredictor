@@ -1,4 +1,4 @@
-"""AgentWeather dashboard: shows our own HTML page (app/page) with the latest data from Hopsworks."""
+"""LahoreHawa dashboard: shows our own HTML page (app/page) with the latest data from Hopsworks."""
 
 import json
 import os
@@ -52,7 +52,7 @@ def build(data):
     return page.replace("/* data */", payload)
 
 
-st.set_page_config(page_title="AgentWeather Lahore", page_icon="🌫️", layout="wide")
+st.set_page_config(page_title="LahoreHawa", page_icon="🌫️", layout="wide")
 use_streamlit_secrets()
 try:
     html = build(load())

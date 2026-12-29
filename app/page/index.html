@@ -15,11 +15,13 @@
   <div class="top">
     <strong>LahoreHawa <span lang="ur" dir="rtl">لاہور ہوا</span></strong>
     <nav aria-label="Sections">
+      <i class="pill" id="pill"></i>
       <button data-tab="forecast">Forecast</button><button data-tab="accuracy">Accuracy</button><button data-tab="agents">Agents</button>
       <button data-tab="drift">Drift</button><button data-tab="why">SHAP</button><button data-tab="data">EDA</button>
     </nav>
   </div>
   <div class="now">
+    <p class="small">Air quality index (AQI), latest hour</p>
     <h1><b id="aqi"></b> <span id="headline"></span></h1>
     <p id="outlook"></p>
     <p class="small" id="when"></p>
@@ -31,9 +33,15 @@
     <dl class="facts" id="facts"></dl>
     <div id="alert"></div>
     <h2>AQI by hour</h2>
+    <p class="note">Forecast for each of the next 24 hours. The colour shows the health level.</p>
+    <div class="key levels" id="levels"></div>
     <div class="scroll card"><div class="hours" id="strip"></div></div>
     <h2>Last 2 days and next 24 hours</h2>
-    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>Earlier forecast <i class="ahead"></i>Forecast</p>
+    <div class="key">
+      <span><i class="past"></i>Measured<small>Actual hourly values from Open-Meteo</small></span>
+      <span><i class="earlier"></i>Earlier forecast<small>What our model predicted for those hours one day before</small></span>
+      <span><i class="ahead"></i>Forecast<small>What our model predicts for the next 24 hours</small></span>
+    </div>
     <div class="charts" id="charts"></div>
     <details><summary>Forecast table</summary><div class="scroll card" id="hours"></div></details>
     <article class="card" id="report"></article>
@@ -41,8 +49,12 @@
 
   <section id="accuracy" hidden>
     <h2 id="accTitle"></h2>
+    <p class="note" id="accWhat">How far our forecasts were from the actual values on average (mean absolute error).</p>
     <div class="chips" id="accChips"></div>
-    <p class="key"><i class="past"></i>Measured <i class="earlier"></i>Forecast from 24 hours earlier</p>
+    <div class="key">
+      <span><i class="past"></i>Measured<small>Actual hourly values from Open-Meteo</small></span>
+      <span><i class="earlier"></i>Forecast<small>What our model predicted 24 hours earlier</small></span>
+    </div>
     <div class="chart big card" id="accChart"><svg role="img" aria-label="Forecast and measured values"></svg><div class="tip" hidden></div></div>
     <h3>Average error</h3>
     <div class="bars wide card" id="accBars"></div>
@@ -53,8 +65,12 @@
     <h2>Agent activity</h2>
     <div class="agents" id="agentList"></div>
     <dl class="facts" id="counts"></dl>
-    <h3>Alerts</h3><div class="card" id="alerts"></div>
-    <h3>Failed calls</h3><div class="scroll card" id="failures"></div>
+    <h3>Alerts</h3>
+    <p class="note">Latest alerts for all metrics. The levels, from lowest to highest, are Caution, Warning, Severe and Extreme. Open one to read the advice.</p>
+    <div class="card" id="alerts"></div>
+    <h3>Failed calls</h3>
+    <p class="note">Requests to the language model that gave an error or an unusable reply.</p>
+    <div class="scroll card" id="failures"></div>
     <details><summary>LLM calls</summary><div class="scroll card" id="calls"></div></details>
   </section>
 
@@ -62,16 +78,19 @@
     <h2 id="driftTitle"></h2>
     <p id="driftNote"></p>
     <div class="pair">
-      <div><h3>Data drift (live data vs training data)</h3><div class="bars card" id="driftData"></div></div>
-      <div><h3>Model drift (recent error vs validation error)</h3><div class="bars card" id="driftModel"></div><p class="small" id="few"></p></div>
+      <div><h3>Data drift</h3><p class="note">How different the last 7 days are from the training data for the same season.</p><div class="bars card" id="driftData"></div></div>
+      <div><h3>Model drift</h3><p class="note">How large recent forecast errors are compared with the validation error.</p><div class="bars card" id="driftModel"></div><p class="small" id="few"></p></div>
     </div>
-    <h3>Drift events</h3><div class="scroll card" id="events"></div>
+    <h3>Drift events</h3>
+    <p class="note">Checks where the score passed its limit. The score is PSI for data drift, and recent error divided by validation error for model drift.</p>
+    <div class="scroll card" id="events"></div>
     <details><summary>All recent checks</summary><div class="scroll card" id="checks"></div></details>
   </section>
 
   <section id="why" hidden>
     <h2>Feature importance</h2>
-    <p>Top 10 inputs for each metric, as a share of the total SHAP effect.</p>
+    <p>The 10 inputs with the most influence on each forecast. The percentage is the share of the total effect.</p>
+    <p class="note">"24 h ago" is the value one day earlier. "24 h forecast" is the Open-Meteo weather forecast for that hour. PM2.5 and PM10 are fine and coarse particles in the air.</p>
     <div class="chips" id="whyChips"></div>
     <div class="bars wide card" id="whyBars"></div>
     <p class="small" id="whyNote"></p>
@@ -90,8 +109,7 @@
     <p>Built by Talha Khattak as an internship project at 10Pearls.</p>
     <p>AQI uses the US EPA formula with Open-Meteo model data, not readings from a station in Lahore.</p>
   </div>
-  <p><a href="https://github.com/TalhaKhattakk/AQIPredictor" target="_blank" rel="noopener">Code and report on GitHub</a><br>
-  Photo by <a href="https://unsplash.com/photos/brown-and-white-dome-building-5F98r2fRgJE" target="_blank" rel="noopener">Aryan Ghauri</a> on Unsplash</p>
+  <p><a href="https://github.com/TalhaKhattakk/AQIPredictor" target="_blank" rel="noopener">Code and report on GitHub</a></p>
 </footer>
 
 <script id="payload" type="application/json">/* data */</script>

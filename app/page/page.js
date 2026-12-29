@@ -10,7 +10,7 @@ const at = t => Date.parse(t + "Z");
 const show = (t, o) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(t);
 const hour = t => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", hour: "numeric" }).format(t);
 const full = t => `${show(at(t), { weekday: "short", day: "numeric", month: "short" })}, ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }).format(at(t))}`;
-const facts = list => list.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
+const facts = list => list.map(([k, v, note]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd><dd class="note">${esc(note)}</dd></div>`).join("");
 const table = (head, rows, empty) => rows.length
   ? `<table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r =>
       `<tr>${r.map(c => `<td${String(c).length > 60 ? ' class="long"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
@@ -18,7 +18,20 @@ const table = (head, rows, empty) => rows.length
 const three = a => `<div class="three"><p><b>Everyone</b>${esc(a.public)}</p><p><b>Sensitive groups</b>${esc(a.sensitive)}</p><p><b>Outdoor workers</b>${esc(a.workers)}</p></div>`;
 const compass = d => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(d / 45) % 8];
 
+// what each reading means, shown under the chart titles
+const NOTES = {
+  aqi: "US EPA index from 0 (clean) to 500 (hazardous). The background shows the health levels.",
+  temperature_c: "Air temperature 2 m above the ground",
+  rain_probability: "Chance of more than 0.1 mm of rain in that hour. Forecast only.",
+  precipitation_mm: "Rain that falls in one hour",
+  humidity_pct: "Relative humidity. Fog is likely near 100%.",
+  uv_index: "Strength of the sun. Use protection from 3 up.",
+  wind_speed_ms: "Average speed 10 m above the ground",
+  wind_direction_deg: "Where the wind blows from",
+};
+
 // ---- forecast
+$("levels").innerHTML = LEVELS.map(([to, name, c], i) => `<span><i style="background:${c}"></i>${name}<small>${i ? LEVELS[i - 1][0] + 1 : 0} to ${to}</small></span>`).join("");
 const levelOf = v => LEVELS.findIndex(l => Math.round(v) <= l[0]);
 const day = t => show(t, { weekday: "long" });
 if (D.now) {
@@ -35,21 +48,22 @@ if (D.now) {
     : `Highest in the next 24 hours: ${p.aqi} around ${hour(at(p.time))}. `)
     + (air.length > 2 ? `Lowest on ${day(from)} from ${hour(from)} to ${hour(from + 108e5)}, around ${Math.round(sum(best) / 3)}.` : "");
   $("when").textContent = `AQI at ${full(n.time)}. Forecast updated ${full(D.made)}.`;
-  $("facts").innerHTML = facts([["Temperature", `${n.temperature} °C`], ["Humidity", `${n.humidity}%`], ["Highest chance of rain", `${D.rain}%`],
-    ["Wind", `${n.wind} m/s ${compass(n.direction)}`], ["UV index", n.uv]]);
+  $("facts").innerHTML = facts([["Temperature", `${n.temperature} °C`, "Air temperature, latest hour"], ["Humidity", `${n.humidity}%`, "Relative humidity, latest hour"],
+    ["Chance of rain", `${D.rain}%`, "Highest in the next 24 hours"], ["Wind", `${n.wind} m/s ${compass(n.direction)}`, "Speed and where it blows from"],
+    ["UV index", n.uv, "Strength of the sun, 0 to 11+"]]);
   const of = k => Object.fromEntries(D.metrics.find(m => m.key === k).ahead), temp = of("temperature_c"), rain = of("rain_probability");
   const top = Math.max(200, ...air.map(d => d[1]));
   $("strip").innerHTML = air.map(([t, v], i) => `<div title="${LEVELS[levelOf(v)][1]}"><div class="col"><b>${Math.round(v)}</b><i style="height:${v / top * 100}%;background:${LEVELS[levelOf(v)][2]}"></i></div>
     <span>${hour(at(t))}</span><span>${Math.round(temp[t])}°</span><span class="${rain[t] >= 20 ? "wet" : ""}">${Math.round(rain[t])}%</span></div>`).join("")
     + `<p>Time<br>Temperature<br>Chance of rain</p>`;
   $("alert").innerHTML = D.active.map(a => `<div class="warn card"><i class="tag ${esc(a.level).toLowerCase()}">${esc(a.level)}</i><h2>${esc(a.facts.split(". ")[0].replace(/^\w+: /, ""))}</h2>${three(a)}</div>`).join("");
-  $("charts").innerHTML = D.metrics.map((m, i) => `<div class="chart card ${i ? "" : "big"}"><h3>${esc(m.title)} <span>${esc(m.unit)}</span></h3><svg role="img" aria-label="${esc(m.title)}, past and next 24 hours"></svg><div class="tip" hidden></div></div>`).join("");
+  $("charts").innerHTML = D.metrics.map((m, i) => `<div class="chart card ${i ? "" : "big"}"><h3>${esc(m.title)} <span>${esc(m.unit)}</span></h3><p class="note">${NOTES[m.key]}</p><svg role="img" aria-label="${esc(m.title)}, past and next 24 hours"></svg><div class="tip" hidden></div></div>`).join("");
   $("hours").innerHTML = table(["Time", ...D.metrics.map(m => m.title + (m.unit ? ` (${m.unit})` : ""))],
     D.metrics[0].ahead.map(([t], i) => [full(t), ...D.metrics.map(m => m.ahead[i] ? m.ahead[i][1].toFixed(m.decimals) : "")]), "");
 } else {
   $("headline").textContent = "No current forecast";
   $("outlook").textContent = "The last update may have failed. Try again later.";
-  document.querySelectorAll("#forecast > h2, #forecast > .key, #forecast > details, #forecast > .scroll").forEach(e => e.hidden = true);
+  document.querySelectorAll("#forecast > h2, #forecast > .note, #forecast > .key, #forecast > details, #forecast > .scroll").forEach(e => e.hidden = true);
 }
 if (D.report) $("report").innerHTML = `<div><h2>${esc(D.report.headline)}</h2><p class="small">${esc(full(D.report.time))}, Weather Report Agent (${esc(D.report.by)})</p></div>
   <div>${D.report.body.split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("")}</div>`;
@@ -111,16 +125,17 @@ if (D.accuracy.length) chips("accChips", D.accuracy.map(m => m.title), i => {
   const m = D.accuracy[shown = i], unit = m.key === "aqi" ? " points" : m.key === "wind_direction_deg" ? "°" : m.unit ? " " + m.unit : "", places = m.key === "aqi" || m.decimals === 2 ? m.decimals : 1;
   const top = Math.max(m.ours, m.naive) || 1, name = m.key === "aqi" || m.key === "uv_index" ? m.title.replace("Air quality index", "AQI") : m.title;
   $("accTitle").textContent = `Average ${name === "AQI" || name === "UV index" ? name : name.toLowerCase()} error: ${m.ours.toFixed(places)}${unit}`;
-  $("accBars").innerHTML = [["Our forecast", m.ours, "ours"], ["Naive baseline", m.naive, "naive"]].map(([n, v, c]) => `<div class="row"><span>${n}</span><div class="bar"><i class="${c}" style="width:${v / top * 100}%"></i></div><span>${v.toFixed(places)}</span></div>`).join("");
+  $("accBars").innerHTML = [["Our forecast", m.ours, "ours", "Average error of our model"], ["Naive baseline", m.naive, "naive", "Repeats the value from 24 hours before"]].map(([n, v, c, what]) => `<div class="row"><span>${n}<small>${what}</small></span><div class="bar"><i class="${c}" style="width:${v / top * 100}%"></i></div><span>${v.toFixed(places)}</span></div>`).join("");
   const gain = Math.round(100 * (1 - m.ours / (m.naive || 1)));
-  $("accNote").textContent = `${gain > 0 ? `${gain}% lower than` : gain < 0 ? `${-gain}% higher than` : "Same as"} the baseline, which repeats the value from 24 hours before. Calculated on ${m.hours} live hours from the last 7 days, across all model versions used in that time.`;
+  $("accNote").textContent = `${gain > 0 ? `${gain}% lower than` : gain < 0 ? `${-gain}% higher than` : "Same as"} the baseline. Calculated on ${m.hours} live hours from the last 7 days, across all model versions used in that time.`;
   draw($("accChart"), m, true);
 });
 else { $("accTitle").textContent = "No finished forecasts yet"; document.querySelectorAll("#accuracy > :not(h2)").forEach(e => e.hidden = true); }
 
 // ---- agents
 $("agentList").innerHTML = D.agents.map(a => `<div class="card"><h3>${esc(a.name)}</h3><p>${esc(a.does)}</p><p><b>${esc(a.note)}</b></p><p class="small">${a.last ? esc(a.what) + " " + esc(full(a.last)) : "Not active yet"}</p></div>`).join("");
-$("counts").innerHTML = facts([["Forecasts, last 7 days", D.counts.forecasts], ["Alerts", D.counts.alerts], ["LLM calls", D.counts.calls], ["Failed calls", D.counts.failures]]);
+$("counts").innerHTML = facts([["Forecasts", D.counts.forecasts, "Values saved in the last 7 days, one per metric and hour"], ["Alerts", D.counts.alerts, "All alerts written so far"],
+  ["LLM calls", D.counts.calls, "Requests to the language model that writes the texts"], ["Failed calls", D.counts.failures, "Calls without a usable reply"]]);
 $("alerts").innerHTML = D.alerts.map(a => `<details><summary><i class="tag ${esc(a.level).toLowerCase()}">${esc(a.level)}</i><span>${esc(a.facts.replace(/^\w+: /, ""))} <span class="small">${esc(full(a.time))}</span></span></summary>${three(a)}</details>`).join("") || "<p>No alerts so far.</p>";
 $("failures").innerHTML = table(["Time", "Agent", "Model", "Attempt", "Status", "Handled by", "Error"], D.failures.map(f => [full(f.time), f.agent, f.model, f.attempt, f.status, f.handled_by, f.error]), "No failed calls.");
 $("calls").innerHTML = table(["Time", "Agent", "Model", "Attempt", "Status", "Time taken"], D.calls.map(c => [full(c.time), c.agent, c.model, c.attempt, c.status, `${(c.latency_ms / 1000).toFixed(1)} s`]), "No calls so far.");
@@ -148,17 +163,30 @@ chips("whyChips", D.why.map(w => w.title), i => {
 });
 if (!D.why.length) $("whyNote").textContent = "No explanations saved yet.";
 chips("edaChips", D.eda.map(e => e.name), i => {
-  $("eda").innerHTML = D.eda[i].charts.map(c => `<figure class="card"><figcaption>${esc(c.text)}</figcaption><img alt="${esc(c.text)}" src="${c.image}"></figure>`).join("");
+  $("eda").innerHTML = D.eda[i].charts.map(c => `<figure class="card"><figcaption>${esc(c.text)}</figcaption><p class="note">${esc(c.label)}</p><img alt="${esc(c.text)}" src="${c.image}"></figure>`).join("");
 });
 
 // ---- sections
-const tabs = [...document.querySelectorAll("nav button")];
+const tabs = [...document.querySelectorAll("nav button")], pill = $("pill");
+const movePill = slide => {
+  const b = tabs.find(t => t.getAttribute("aria-current") === "true");
+  if (!slide) pill.style.transition = "none";
+  pill.style.width = b.offsetWidth + "px";
+  pill.style.transform = `translateX(${b.offsetLeft}px)`;
+  if (!slide) { pill.offsetWidth; pill.style.transition = ""; }
+};
 const open = name => {
   tabs.forEach(b => { b.setAttribute("aria-current", b.dataset.tab === name); $(b.dataset.tab).hidden = b.dataset.tab !== name; });
   $("hero").classList.toggle("mini", name !== "forecast");
   scrollTo(0, 0);
   redraw();
+  movePill(true);
 };
 tabs.forEach(b => b.onclick = () => open(b.dataset.tab));
 open("forecast");
+movePill(false);
+// the buttons change size when the font loads or the window is resized
+const navSizes = new ResizeObserver(() => movePill(false));
+tabs.forEach(b => navSizes.observe(b));
+navSizes.observe(document.querySelector("nav"));
 }

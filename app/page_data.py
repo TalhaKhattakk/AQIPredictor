@@ -27,17 +27,28 @@ AQI_LIMITS = [50, 100, 150, 200, 300, 500]
 AGENTS = {"alert_agent": "Alert Agent", "weather_report_agent": "Weather Report Agent",
           "drift_agent": "Drift Agent", "forecast_agent": "Forecast Agent"}
 MODELS = {"lstm": "LSTM", "random_forest": "Random Forest", "ridge": "Ridge", "sarimax": "SARIMAX"}
+# section -> charts: (file, finding, what the chart shows)
 EDA = {
-    "AQI": [("aqi_time", "AQI is highest in winter and around midnight"),
-            ("aqi_distribution", "About half of all hours are unhealthy or worse"),
-            ("aqi_drivers", "AQI rises with humidity and falls with wind and warmth")],
-    "Temperature": [("temperature", "Clear daily and yearly cycles")],
-    "Rain": [("precipitation", "Rain falls in about 5% of hours, mostly in July and August")],
-    "Humidity": [("humidity", "High in the monsoon and in winter fog, low in April and May")],
-    "UV index": [("uv", "Zero at night, peaks at noon, highest in June")],
-    "Wind": [("wind", "Mostly light, and calmest in winter")],
-    "All metrics": [("autocorrelation", "Correlation of each metric with its own past values"),
-                    ("correlations", "Correlation between the metrics")],
+    "AQI": [("aqi_time", "AQI is highest in winter and around midnight",
+             "Left: average AQI of each day. Right: average AQI for each hour of the day, by season."),
+            ("aqi_distribution", "About half of all hours are unhealthy or worse",
+             "Left: number of hours at each AQI value. Right: share of hours in each health category."),
+            ("aqi_drivers", "AQI rises with humidity and falls with wind",
+             "Average AQI at different wind speeds, and at different humidity levels in winter.")],
+    "Temperature": [("temperature", "Clear daily and yearly cycles",
+             "Left: lowest, average and highest temperature per month. Right: average for each hour of the day.")],
+    "Rain": [("precipitation", "Rain falls in about 5% of hours, mostly in July and August",
+             "Left: share of hours with rain per month. Right: how much rain falls in a rainy hour.")],
+    "Humidity": [("humidity", "High in the monsoon and in winter fog, low in April and May",
+             "Left: average humidity per month. Right: average for each hour of the day.")],
+    "UV index": [("uv", "Zero at night, peaks at noon, highest in June",
+             "Left: highest UV index per month. Right: average for each hour of the day.")],
+    "Wind": [("wind", "Mostly light, and calmest in winter",
+             "Left: average wind speed per month. Right: how often the wind blows from each direction.")],
+    "All metrics": [("autocorrelation", "Correlation of each metric with its own past values",
+             "How similar a value is to the value some hours before. 1 means the same pattern, 0 means no link. The dashed line is 24 hours."),
+                    ("correlations", "Correlation between the metrics",
+             "1 means two values rise together, -1 means one falls when the other rises, 0 means no link.")],
 }
 # table -> days to read, None for all of it
 TABLES = {"weather_features": 9, "forecast_ledger": 7, "feature_importance": 8, "alerts": None,
@@ -215,7 +226,7 @@ def why_part(importance):
 def eda_part():
     def image(name):
         return "data:image/png;base64," + base64.b64encode((FIGURES / f"{name}.png").read_bytes()).decode()
-    return [{"name": name, "charts": [{"text": text, "image": image(file)} for file, text in charts]}
+    return [{"name": name, "charts": [{"text": text, "label": label, "image": image(file)} for file, text, label in charts]}
             for name, charts in EDA.items()]
 
 

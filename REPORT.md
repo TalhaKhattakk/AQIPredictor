@@ -1,6 +1,8 @@
-# AgentWeather: Project Report
+# LahoreHawa: Project Report
 
-_Work in progress, last updated 28 December 2026._
+_Work in progress, last updated 29 December 2026._
+
+LahoreHawa is the AgentWeather project for Lahore. _Hawa_ is Urdu for air and wind.
 
 **Repository:** https://github.com/TalhaKhattakk/AQIPredictor
 **Dashboard:** _not deployed yet_
@@ -9,9 +11,9 @@ _Work in progress, last updated 28 December 2026._
 ---
 
 ## 1. Summary
-AgentWeather forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
+LahoreHawa forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
 
-The model in use beats the naive baseline (the value 24 hours ago) by 15.2% on average on validation and 18.4% on the 14 test days. Temperature, humidity and UV are forecast well, AQI moderately, and rain and wind poorly. Extreme smog is still hard to forecast. In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard's public link is still to come.
+The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast. In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard's public link is still to come.
 
 ## 2. Data sources
 | Source | Used for | Live / history | Notes |
@@ -115,47 +117,44 @@ What this means for modelling:
 - **Random Forest AQI:** learned as the change from the current AQI, because a forest cannot predict beyond the levels it was trained on. On validation this gave RMSE 34.3 instead of 38.1.
 
 ### 5.3 Results
-Scores of version 3, the forecaster in use, trained on 27 December. Trained on 15,085 rows (2 Dec 2024 to 22 Aug 2026), validated on 2,643 (23 Aug to 11 Dec 2026), tested on 336 (12 to 26 Dec 2026).
+Scores of version 4, the forecaster in use, trained on 29 December. Trained on about 15,120 rows (2 Dec 2024 to 23 Aug 2026), validated on 2,649 (24 Aug to 13 Dec 2026), tested on 336 (14 to 28 Dec 2026). Ridge and Random Forest get the weather outlook (3.4), SARIMAX and the LSTM do not.
 
 **Validation RMSE** (best in bold):
 
 | Metric | Naive | Ridge | Random Forest | SARIMAX | LSTM |
 |---|---|---|---|---|---|
-| AQI | 38.1 | 33.3 | **31.8** | 37.3 | 35.7 |
-| Temperature (°C) | 1.34 | **1.23** | 1.26 | 1.27 | 1.38 |
-| Rain amount (mm) | 0.44 | **0.32** | 0.33 | 0.32 | 0.32 |
-| Chance of rain | 0.27 | **0.19** | 0.20 | 0.20 | 0.20 |
-| Humidity (%) | 7.26 | 6.79 | 6.72 | **6.69** | 7.24 |
-| UV index | 0.23 | 0.23 | **0.20** | 0.23 | 0.24 |
-| Wind speed (m/s) | 0.87 | 0.67 | 0.69 | **0.67** | 0.71 |
-| Wind direction (°) | 75.9 | **73.6** | 78.3 | 74.2 | 80.3 |
-
-In this version Ridge and Random Forest get the weather outlook (3.4) for AQI only. The next version uses it for all metrics (5.7).
+| AQI | 38.2 | 33.5 | **31.9** | 37.6 | 36.0 |
+| Temperature (°C) | 1.34 | 0.96 | **0.94** | 1.27 | 1.35 |
+| Rain amount (mm) | 0.44 | 0.31 | **0.30** | 0.32 | 0.33 |
+| Chance of rain | 0.27 | 0.19 | **0.18** | 0.20 | 0.20 |
+| Humidity (%) | 7.30 | 5.43 | **5.21** | 6.68 | 7.07 |
+| UV index | 0.22 | 0.22 | **0.18** | 0.23 | 0.25 |
+| Wind speed (m/s) | 0.87 | 0.59 | **0.59** | 0.67 | 0.70 |
+| Wind direction (°) | 75.5 | 54.1 | **52.6** | 73.9 | 77.5 |
 
 **Model in use per metric** (chosen on validation, with the 1% rule in 5.4):
 
 | Metric | Model | Val. MAE | Val. R² | Gain over naive, validation | Gain over naive, test | Test R² |
 |---|---|---|---|---|---|---|
-| AQI | Random Forest | 22.9 | 0.68 | 16% | 25% | 0.29 |
-| Temperature (°C) | Ridge | 0.93 | 0.96 | 8% | -2% | 0.78 |
-| Rain amount (mm) | Ridge | 0.12 | -0.06 | 27% | 27% | -0.05 |
-| Chance of rain | Ridge | 0.07 | 0.02 | 27% | 23% | -0.07 |
-| Humidity (%) | Random Forest | 4.89 | 0.81 | 8% | 15% | 0.78 |
-| UV index | Random Forest | 0.08 | 0.99 | 10% | 24% | 0.96 |
-| Wind speed (m/s) | SARIMAX | 0.50 | 0.08 | 22% | 25% | -0.04 |
-| Wind direction (°) | Ridge | 55.9 | – | 3% | 10% | – |
+| AQI | Random Forest | 23.0 | 0.68 | 17% | 27% | 0.20 |
+| Temperature (°C) | Random Forest | 0.63 | 0.98 | 30% | 33% | 0.89 |
+| Rain amount (mm) | Ridge | 0.11 | 0.04 | 30% | 29% | -0.01 |
+| Chance of rain | Random Forest | 0.06 | 0.11 | 30% | 40% | 0.35 |
+| Humidity (%) | Random Forest | 3.90 | 0.89 | 29% | 29% | 0.81 |
+| UV index | Random Forest | 0.07 | 0.99 | 19% | 25% | 0.96 |
+| Wind speed (m/s) | Random Forest | 0.41 | 0.30 | 32% | 38% | 0.28 |
+| Wind direction (°) | Random Forest | 36.1 | – | 30% | 44% | – |
 
 Gain is the drop in RMSE. What the scores say:
 
-- Every model in use beats the baseline on validation. On the 14 test days all but temperature do, and no single family wins everywhere.
-- Temperature, humidity, UV and AQI have real skill, but temperature was 2% worse than the baseline on the test days (RMSE 1.48 against 1.44 °C).
-- AQI errors are more than twice as large on the test days (RMSE 73.8) as on validation (31.8), because they include the smog of late December. The baseline suffers more (98.6).
-- The LSTM was best for AQI in version 1, before the other models got the weather outlook. On the weather metrics it is worse than Ridge or Random Forest. With about 15,000 rows, lag features in simpler models are enough.
-- Rain and wind speed gains look large because the baseline is poor. R² is near 0, so hour-to-hour changes are mostly not captured. Chance of rain ranks wet hours better than chance on validation (ROC AUC 0.70) but not on the test days (0.46).
-- Wind direction is only a little better than the baseline.
+- Every model in use beats the baseline on validation and on the 14 test days.
+- Temperature, humidity and UV are forecast well. A good part of the gain for the weather metrics comes from Open-Meteo's own forecast (5.7).
+- AQI errors are more than twice as large on the test days (RMSE 75.5) as on validation (31.9), because they include the smog of late December. The baseline suffers more (103.1).
+- Chance of rain ranks wet hours well (ROC AUC 0.87 on validation, 0.90 on the test days). Rain amounts stay weak: R² is near 0, so how much it rains in an hour is mostly not captured.
+- The LSTM was best for AQI in version 1, before the other models got the weather outlook. With about 15,000 rows, lag features in simpler models are enough.
 
 ### 5.4 Model registry policy
-- **What is deployed:** one "forecaster" that uses, for each metric, the model with the lowest validation RMSE. Version 3, in use since 27 December, uses Random Forest for AQI, humidity and UV, SARIMAX for wind speed and Ridge for the rest. Its average RMSE gain over the baseline is 15.2% on validation and 18.4% on the 14 test days. Version 1 (22 December) used the LSTM for AQI.
+- **What is deployed:** one "forecaster" that uses, for each metric, the model with the lowest validation RMSE. Version 4, in use since 29 December, uses Random Forest for every metric except rain amount, which uses Ridge. Its average RMSE gain over the baseline is 27.1% on validation and 33.1% on the 14 test days. Version 3 (27 December) reached 15.2% and 18.4%. Version 1 (22 December) used the LSTM for AQI.
 - **Small differences are ignored:** a metric keeps its type of model unless another one is at least 1% better on validation. Without this, humidity would have switched from Random Forest to SARIMAX over 0.3% and got worse on the test days (RMSE 7.3 instead of 6.1).
 - **Where:** Hopsworks Model Registry, model `lahore_forecaster`. Each version stores the bundle, the chosen model per metric and the full score table, with validation RMSE per metric and the average gain as registry metrics.
 - **Champion/challenger rule:** after each training run, the new forecaster and the current one (the newest registered version) are both scored on the same, latest validation data. The new one is registered only if its average gain over the baseline is more than 0.1 percentage points higher; otherwise nothing changes. Scoring both on the same data matters because the validation window moves forward as data grows.
@@ -172,21 +171,21 @@ Every model in use is explained on a sample of validation hours, daily after tra
 | LSTM | SHAP GradientExplainer (an approximation), added up over the 48 hours it reads |
 | SARIMAX | no SHAP explainer exists, so coefficient times input is used, and the rest is credited to the metric's own recent days |
 
-Strongest inputs in version 3 (share of the total effect, 150 validation hours):
+Strongest inputs in version 4 (share of the total effect, 150 validation hours). "Forecast" means the weather outlook (3.4):
 
 | Metric | Model | Top inputs |
 |---|---|---|
-| AQI | Random Forest | forecast wind speed: day average 12%, at the hour 5%; AQI 8%, forecast wind direction 5%, PM2.5 3 h mean 5% |
-| Humidity | Random Forest | humidity 22%, its 3 h mean 12%, 1 h ago 12% |
-| UV index | Random Forest | UV 29%, UV 24 h ago 20%, hour of day 14% |
-| Temperature | Ridge | time of year 9%, temperature 5%, 1 h ago 4% |
-| Wind speed | SARIMAX | pressure 25%, wind speed 15%, own recent days 14% |
-| Chance of rain | Ridge | cloud cover 5%, hour of day 4%, month 4% |
-| Rain amount | Ridge | temperature 24 h ago 5%, pressure 24 h ago 5% |
-| Wind direction | Ridge | pressure 12 h ago 6%, pressure 24 h ago 5% |
+| AQI | Random Forest | forecast wind speed: day average 12%, at the hour 6%; AQI 7%, PM2.5 3 h mean 5% |
+| Temperature | Random Forest | forecast temperature 27%, temperature 22%, its 3 h mean 11% |
+| Humidity | Random Forest | forecast humidity 25%, humidity 18%, its 3 h mean 9% |
+| UV index | Random Forest | UV 24%, UV 24 h ago 21%, hour of day 17% |
+| Chance of rain | Random Forest | forecast rain: day average 19%, at the hour 17%; forecast cloud cover 6% |
+| Rain amount | Ridge | time of year 5%, hour of day 4%, temperature 24 h ago 4% |
+| Wind speed | Random Forest | forecast wind speed: at the hour 26%, day average 14% |
+| Wind direction | Random Forest | forecast wind: west to east 22%, south to north 13% |
 
 - For AQI the forecast wind matters most, which fits how smog behaves: it builds up in calm air and clears with wind.
-- The well-predicted metrics lean on a few sensible inputs. For rain and wind direction the effect is spread thinly over many inputs, which fits their low scores.
+- The weather metrics lean most on the outlook, together with their own latest value. For rain amount the effect is spread thinly over many inputs, which fits its low score.
 - **Caution:** many inputs are near copies of each other (a value and its 1 h lag). Ridge can give such pairs large opposite weights, so single Ridge inputs should not be read as causes.
 
 ### 5.6 Improving the AQI forecast
@@ -218,9 +217,9 @@ Week by week, the outlook lowered the error in 30 of 36 weeks.
 - **Not tried:** day-ahead pollution forecasts would probably help most, but Open-Meteo's archive has none for Lahore.
 
 ### 5.7 Weather outlook for all metrics
-The evaluation of the agents (10.1) showed that alerts for rain and fog never fired, because those forecasts stayed close to the average. On 28 December Ridge and Random Forest were therefore given the outlook for every metric, not only AQI. The code is ready, and the next training run will use it.
+The evaluation of the agents (10.1) showed that alerts for rain and fog never fired, because those forecasts stayed close to the average. On 28 December Ridge and Random Forest were therefore given the outlook for every metric, not only AQI. The training run of 29 December registered the result as version 4 (5.3).
 
-RMSE of version 3 and of the new forecaster, trained on the PC on the same split. "Open-Meteo" is its own day-ahead forecast, used as it is:
+Before the change went live, version 3 and the new forecaster were compared on the PC on the same split, so the numbers differ slightly from 5.3. The table shows RMSE, and "Open-Meteo" is its own day-ahead forecast, used as it is:
 
 | Metric | Version 3, val. | New, val. | Open-Meteo, val. | Version 3, test | New, test | Open-Meteo, test |
 |---|---|---|---|---|---|---|
@@ -234,7 +233,7 @@ RMSE of version 3 and of the new forecaster, trained on the PC on the same split
 | Wind direction (°) | 73.6 | **52.6** | 54.2 | 84.8 | **54.0** | 57.8 |
 | **Average gain over the baseline** | 15.2% | **27.2%** | – | 18.7% | **32.9%** | – |
 
-- **Random Forest is now best for every metric.** SARIMAX and the LSTM stay in the comparison, but cannot see tomorrow's weather.
+- **Random Forest is now best for every metric.** Version 4 still uses Ridge for rain amount, because of the 1% rule. SARIMAX and the LSTM stay in the comparison, but cannot see tomorrow's weather.
 - **Temperature is no longer worse than the baseline** on the test days, and chance of rain now ranks wet hours well (ROC AUC 0.87 on validation, 0.90 on test, against 0.70 and 0.46 before).
 - **The models lean on Open-Meteo's forecast.** This has to be said openly: a good part of the gain is its skill. The models still add to it, with a lower error than the raw forecast for every metric except temperature on the test days. AQI and UV are not in the outlook at all.
 - **AQI and UV on the test days** are slightly worse than before, within what changes from run to run.
@@ -317,12 +316,13 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 ## 9. Dashboard
 A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. Tables are kept for 20 minutes, so a visit does not load everything again. Not deployed yet.
 
-The sky at the top takes its colour from the current AQI level, and the haze gets thicker as the air gets worse. Text from the language model is always shown as plain text, so it cannot add code to the page.
+The picture at the top shows the Badshahi Mosque. The sky takes its colour from the current AQI level, the haze gets thicker as the air gets worse, and after dark the scene turns to night. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
 
 | Section | Shows |
 |---|---|
-| Forecast | current conditions, active alerts, the news-style report, and charts of the last and next 24 hours for all six metrics |
-| Agents | alerts with the three messages, LLM calls, failed calls |
+| Forecast | current conditions, the cleanest hours of the day, active alerts, AQI hour by hour, charts of the past two days and next 24 hours for all six metrics, and the news-style report |
+| Accuracy | finished live forecasts against what was measured, and their average error against the naive baseline |
+| Agents | what each agent does and its last action, alerts with the three messages, failed calls, LLM calls |
 | Drift | drift events, and each score of the latest check as a share of its limit |
 | Why | the ten strongest inputs for each metric (SHAP) |
 | Data | the main charts from the EDA notebook |

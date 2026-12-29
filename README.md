@@ -1,9 +1,10 @@
-# AgentWeather: 24-hour air quality and weather forecasts for Lahore
+# LahoreHawa: 24-hour air quality and weather forecasts for Lahore
 
 [![Feature pipeline](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/hourly.yml/badge.svg)](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/hourly.yml)
 [![Training](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/train.yml/badge.svg)](https://github.com/TalhaKhattakk/AQIPredictor/actions/workflows/train.yml)
 
-An automated system that forecasts AQI, temperature, precipitation (amount and chance of
+LahoreHawa is the AgentWeather project for Lahore (_hawa_ is Urdu for air and wind).
+It is an automated system that forecasts AQI, temperature, precipitation (amount and chance of
 rain), humidity, UV index and wind (speed and direction) for Lahore 24 hours ahead. New data
 comes in every hour, the models are retrained every day, and four agents write the
 forecasts, alerts and a weather report, and watch for drift.
@@ -45,27 +46,28 @@ Method, full results and known issues are in the [project report](REPORT.md).
    compares live data and recent forecast errors with what the model was trained on, logs
    drift, and can start an extra training run. Every LLM call is logged.
 7. **Dashboard** – a page in HTML, CSS and JavaScript, served by Streamlit, shows the
-   forecasts, the weather report, alerts and agent activity, drift checks, SHAP explanations and the data analysis.
+   forecasts, how accurate past forecasts were, the weather report, alerts and agent activity,
+   drift checks, SHAP explanations and the data analysis.
 
 ## Results
 
-Scores on validation data (23 Aug – 11 Dec 2026) for the model in use per metric:
+Scores on validation data (24 Aug – 13 Dec 2026) for the model in use per metric:
 
 | Metric | Model | RMSE | Baseline RMSE | Better than baseline | R² |
 |---|---|---|---|---|---|
-| AQI | Random Forest | 31.8 | 38.1 | 16% | 0.68 |
-| Temperature (°C) | Ridge | 1.23 | 1.34 | 8% | 0.96 |
-| Humidity (%) | Random Forest | 6.72 | 7.26 | 8% | 0.81 |
-| UV index | Random Forest | 0.202 | 0.225 | 10% | 0.99 |
-| Wind speed (m/s) | SARIMAX | 0.67 | 0.87 | 22% | 0.08 |
-| Wind direction (°) | Ridge | 73.6 | 75.9 | 3% | – |
-| Rain amount (mm) | Ridge | 0.32 | 0.44 | 27% | ≈0 |
-| Chance of rain | Ridge | 0.19 | 0.27 | 27% | ≈0 |
+| AQI | Random Forest | 31.9 | 38.2 | 17% | 0.68 |
+| Temperature (°C) | Random Forest | 0.94 | 1.34 | 30% | 0.98 |
+| Humidity (%) | Random Forest | 5.21 | 7.30 | 29% | 0.89 |
+| UV index | Random Forest | 0.182 | 0.224 | 19% | 0.99 |
+| Wind speed (m/s) | Random Forest | 0.59 | 0.87 | 32% | 0.30 |
+| Wind direction (°) | Random Forest | 52.6 | 75.5 | 30% | – |
+| Rain amount (mm) | Ridge | 0.31 | 0.44 | 30% | 0.04 |
+| Chance of rain | Random Forest | 0.18 | 0.27 | 30% | 0.11 |
 
-On average the forecaster beats the baseline by 15.2% on validation and by 18.4% on the 14
-test days (12 – 26 Dec 2026). Temperature, humidity and UV are forecast well on validation,
-but temperature was 2% worse than the baseline on the test days. Rain and wind beat the
-baseline but still miss most hour-to-hour changes, and sudden smog peaks are often missed. Chance of rain is scored with the Brier score (shown as RMSE).
+On average the forecaster beats the baseline by 27.1% on validation and by 33.1% on the 14
+test days (14 – 28 Dec 2026). Part of the gain on the weather metrics comes from Open-Meteo's
+own forecast, which is an input. Sudden smog peaks and heavy rain are often missed. Chance of
+rain is scored with the Brier score (shown as RMSE).
 Scores for every model are in the [report](REPORT.md#53-results).
 
 ## Project layout

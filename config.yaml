@@ -1,4 +1,4 @@
-# AgentWeather configuration (no secrets here — keys go in .env / GitHub Secrets)
+# LahoreHawa configuration (no secrets here — keys go in .env / GitHub Secrets)
 
 city:
   name: "Lahore"

@@ -13,7 +13,7 @@ LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an 
 ## 1. Summary
 LahoreHawa forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
 
-The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast. In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard's public link is still to come.
+The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast: over the first 122 live hours the AQI forecast was off by 77 points on average, against 109 for the baseline (5.8). In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard's public link is still to come.
 
 ## 2. Data sources
 | Source | Used for | Live / history | Notes |
@@ -238,6 +238,31 @@ Before the change went live, version 3 and the new forecaster were compared on t
 - **The models lean on Open-Meteo's forecast.** This has to be said openly: a good part of the gain is its skill. The models still add to it, with a lower error than the raw forecast for every metric except temperature on the test days. AQI and UV are not in the outlook at all.
 - **AQI and UV on the test days** are slightly worse than before, within what changes from run to run.
 
+### 5.8 Live AQI errors
+All 122 finished AQI forecasts from 24 December to 29 December, 4 PM Lahore time. Errors are mean absolute errors in AQI points, the same measure as on the dashboard. The median error is 47.
+
+| Day | Hours | Measured AQI | Our forecast | Naive baseline |
+|---|---|---|---|---|
+| 24 Dec | 9 | 266 to 500 | 92 | 58 |
+| 25 Dec | 24 | 161 to 500 | 91 | 181 |
+| 26 Dec | 24 | 140 to 360 | 53 | 90 |
+| 27 Dec | 24 | 204 to 404 | 170 | 137 |
+| 28 Dec | 24 | 153 to 277 | 35 | 88 |
+| 29 Dec | 17 | 118 to 216 | 15 | 50 |
+| **All** | **122** | **118 to 500** | **77** | **109** |
+
+| Measured AQI | Hours | Our forecast | Naive baseline | Our average bias |
+|---|---|---|---|---|
+| up to 150 | 8 | 7 | 39 | +6 |
+| 151 to 200 | 47 | 51 | 123 | +35 |
+| 201 to 300 | 43 | 64 | 84 | -35 |
+| above 300 | 24 | 177 | 149 | -173 |
+
+- **A few hours cause most of the error.** The worst quarter of the hours makes up 60% of the total. The smog changed quickly: AQI fell from 500 to about 160 on 25 December and rose again to 404 on the 27th, and that second peak was missed.
+- **Extreme smog is forecast far too low.** Above AQI 300 the forecast is worse than the baseline. Such hours are rare in the two years of training data.
+- **Most of these forecasts are from version 1**, which could not see tomorrow's weather: 103 of 122, with an average error of 89 (baseline 120). The other 19 are from version 3, with an average error of 16 (baseline 48). Those 19 hours were calm, so this does not prove that the newer version handles smog better. On the earlier smog hours it was no better (5.6).
+- **Version 4 has no finished forecasts yet.** Its first ones can be checked from 30 December.
+
 ## 6. Agentic layer
 ### 6.1 Graph design and shared state
 One LangGraph graph (`src/agentweather/agents/graph.py`), run after every data update. During a run the agents share one state object (features, model, ledger, forecast). Between runs, state is kept in Hopsworks, mainly the Forecast Ledger.
@@ -307,7 +332,7 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 **Drift log** (`drift_log`, one row per check): time, metric, drift type, score, threshold, drifted or not, number of rows, detail, action.
 
 ## 8. Automation (CI/CD)
-- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. From 25 to 27 December this gave about one run an hour, all successful, with one hour skipped and filled in by the next run. One run failed while updating the data (27 December, 22:07 UTC). The next one started on time and no hour is missing. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
+- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. From 25 to 27 December this gave about one run an hour, all successful, with one hour skipped and filled in by the next run. Two runs failed (27 December, 22:07 UTC and 28 December, 16:07 UTC). Each time the next run started on time, and no hour is missing. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
 - **Keys:** stored as GitHub repository secrets, never in the code.
 - **First successful run:** 22 Dec 2026. The backfill saved 18,007 feature rows and 36,064 raw rows to Hopsworks. Reading them back gave one row per hour, matching the local copy.
 - **Training** (`.github/workflows/train.yml`): runs daily at 00:40 UTC (05:40 in Lahore) and can be started by hand with a reason. It reads the features from Hopsworks, trains all five models, applies the champion/challenger rule and uploads the scores and decision as a run artifact.
@@ -316,14 +341,14 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 ## 9. Dashboard
 A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. Tables are kept for 20 minutes, so a visit does not load everything again. Not deployed yet.
 
-The photo at the top shows the Badshahi Mosque (by Aryan Ghauri, free under the Unsplash License). It is darker at night, and a coloured dot shows the current AQI level. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
+The photo at the top shows the Badshahi Mosque (by Aryan Ghauri, free under the Unsplash License). It is darker at night, and a coloured dot shows the current AQI level. Every chart, number and table has a short label that says what it shows. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
 
 | Section | Shows |
 |---|---|
 | Forecast | current conditions, the cleanest hours of the day, active alerts, AQI hour by hour, charts of the past two days and next 24 hours for all six metrics, and the news-style report |
 | Accuracy | finished live forecasts against what was measured, and their average error against the naive baseline |
 | Agents | what each agent does and its last action, alerts with the three messages, failed calls, LLM calls |
-| Drift | drift events, and each score of the latest check as a share of its limit |
+| Drift | drift events, and each score of the latest check as a share of its limit. Model drift is empty after a new version goes live, until its first forecasts can be checked |
 | SHAP | the ten strongest inputs for each metric (SHAP) |
 | EDA | the main charts from the EDA notebook |
 
@@ -369,6 +394,9 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 - **Air:** every day had AQI above 100, so an alert is never wrong. What matters is the level. It was right on 86 of 125 days (89 before, 84 for the baseline), too low on 31 and too high on 8. Of 15 days with Extreme air, 5 were announced as Extreme and 9 as Severe.
 
 **Texts.** All 30 messages of the 10 alerts name the hazard, the time and what to do, and follow the fixed advice. Their weak point is tense: two alerts describe a forecast as if it were happening now ("is present around Monday 9 PM").
+
+**A mistake in a weather report:** the report of 29 December calls an AQI of 188 "unhealthy for sensitive groups", but 188 is "unhealthy". The check on the text covers the numbers and the alert level, not the names of the AQI categories.
+
 ### 10.2 Drift detection
 **First real drift event:** on 26 December at 14:19 UTC, four metrics had recent errors above 1.5 times the validation error. The agent started a training run by itself, and the run finished without errors.
 
@@ -381,8 +409,17 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 
 - **Retraining alone did not help.** The new forecaster was not better on validation, so version 1 stayed. The same model types with a few more days of data have the same blind spots.
 - **Second drift training:** the errors stayed high, so the agent started training again on 27 December at 16:19 UTC, once the 24-hour limit had passed. The result was version 3 (5.4). On 28 December temperature also passed the limit (1.6).
-- **No data drift was reported.** Only the error check caught the problem, which is why both checks are needed. One reason was a fault in the rain check, found in the evaluation below.
+- **No data drift was reported before 28 December.** Only the error check caught the problem, which is why both checks are needed. One reason was a fault in the rain check, found in the evaluation below. Since that was fixed, rain has been slightly above its limit in every check (0.45 to 0.48 against 0.44), because the week was wetter than usual. One input alone does not start training.
 - **AQI:** over the first 75 finished forecasts the RMSE is 131, against 179 for the naive baseline and 34 on validation. The forecasts missed how fast the smog of 24 December cleared (AQI 169 against a forecast of 345 on the 25th at 16:00 UTC), and then a new peak on the 26th (403 against 168).
+
+**All checks up to 29 December:** the agent ran 18 times.
+
+| Type | Scores logged | Above the limit | Which |
+|---|---|---|---|
+| Model drift | 136 | 32 | AQI 8, rain amount 8, chance of rain 8, UV index 6, temperature 2 |
+| Data drift | 144 | 4 | rain amount 4 |
+
+**After a new version goes live** model drift cannot be judged at first. Forecasts are for 24 hours ahead, so version 4 (in use since 29 December) has its first results on 30 December and the 48 it needs on 1 January.
 
 **How large must a change be?** For 18 past weeks (August to December), the week's data was shifted by a number of standard deviations. The table shows how many weeks were flagged:
 
@@ -401,7 +438,7 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 - **Model drift is sensitive:** on days the model was not trained on, 6 of 18 weeks had at least one metric above the 1.5 limit, mostly rain (up to 2.9) and AQI in the late December smog (3.4). The cost is an extra training run, at most one a day, and the champion/challenger rule keeps a model that is not better from going live.
 
 ### 10.3 LLM call failures
-23 live calls by 28 December, all accepted on the first try with the main model, taking 0.8 seconds on average. As nothing failed live, failures were caused on purpose with an Extreme air alert:
+32 live calls by 29 December (14 alerts and 18 weather reports), all accepted on the first try with the main model, typically in 0.8 seconds. As nothing failed live, failures were caused on purpose with an Extreme air alert:
 
 | Failure | Calls | Logged as failed | Alert written by |
 |---|---|---|---|
@@ -431,7 +468,7 @@ The alert went out with all three messages every time, within 4 seconds plus sho
 | 22 Dec | First GitHub runs failed: the key secrets held the wrong text, and once Open-Meteo timed out | Keys checked at the start of each run with length and fingerprint; spaces around keys ignored; Open-Meteo given longer timeouts and more retries |
 | 24 Dec | A save that failed on a bad connection left an empty ledger table, and reading it raised an error | A table with nothing saved in it is treated as not there yet; test added |
 | 24 Dec | GitHub started the hourly run only every 4 to 7 hours | No data was lost, because each run reloads the last 4 days. Asking three times an hour did not help: on 25 Dec the runs were still 4 to 5 hours apart. Each run now starts the next one |
-| 26 Dec | Live AQI errors about four times the validation error | Cause: the models could not see tomorrow's weather. Day-ahead weather forecasts added as inputs (3.4, 5.6) |
+| 26 Dec | Live AQI errors about four times the validation error | Partly because the models could not see tomorrow's weather. Day-ahead weather forecasts added as inputs (3.4, 5.6), which helps on past data, but sudden smog is still missed (5.8) |
 | 28 Dec | Version 2 was replaced by an identical version 3 after six minutes | A new version now needs a gain at least 0.1 points higher (5.4) |
 | 28 Dec | Alerts for rain and fog never fired | Weather outlook used for all metrics, and limits chosen on past forecasts (5.7, 6.3) |
 | 28 Dec | Drift check for rain always gave 0 in the dry season | Dry and wet hours are counted separately; test added (10.2) |
@@ -441,5 +478,6 @@ The alert went out with all three messages every time, within 4 seconds plus sho
 - **Rain and wind:** hour-to-hour changes are mostly not captured.
 - **Rain and fog alerts:** about half of the days with rain or fog are missed, and heavy rain is not recognised (10.1).
 - **Dependence on Open-Meteo:** the weather forecasts build on its day-ahead forecast (5.7).
-- **Extreme smog:** sudden peaks and clearings of AQI are often missed (5.6).
+- **Extreme smog:** sudden peaks and clearings of AQI are often missed, and hours above 300 are forecast far too low (5.8).
 - **Few live days:** the agents have run since 24 December, so there is little live data to judge them by.
+- **Decisions not to act:** when the Alert or Weather Report Agent decides that no new text is needed, this is only in the GitHub run log, not in Hopsworks.

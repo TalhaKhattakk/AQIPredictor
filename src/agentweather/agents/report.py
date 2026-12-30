@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 
 import numpy as np
 import pandas as pd
@@ -27,12 +28,38 @@ You get facts about the next 24 hours and any alerts. Write a headline and a rep
 Rules: 100 to 180 words. Plain English, friendly but factual.
 If there are alerts, open with the first one: name its level with the exact word given (Caution, Warning, Severe or Extreme), say when it applies and what people should do, without softening it.
 Then cover every one of these: air quality, temperature, rain, humidity, UV index and wind.
+The two AQI values are the lowest and the highest of the period, so it never gets better or worse than them. A category in brackets, such as (unhealthy), belongs only to the value before it. If you name a category, use the one given for that value.
 Copy numbers and times exactly from the facts and do not use any other numbers. N95 is allowed. Do not invent places, events, causes or comparisons with other days.
 Answer only with JSON: {{"headline": "at most 12 words", "body": "paragraphs separated by \\n\\n"}}"""
 
 
 def _aqi_name(value):
     return next(name for limit, name in AQI_NAMES if round(value) <= limit)
+
+
+def check_aqi_names(text, allowed):
+    """ValueError if a sentence about AQI gives a value the wrong health category."""
+    order = [name for _, name in AQI_NAMES]
+    known = {int(n) for n in re.findall(r"(\d+) \(", allowed) + re.findall(r"AQI (\d+)", allowed)}
+    if not known:
+        return
+    lowest, highest = order.index(_aqi_name(min(known))), order.index(_aqi_name(max(known)))
+    # longest names first, so that "very unhealthy" is not read as "unhealthy"
+    names = "|".join(sorted(order, key=len, reverse=True))
+    for sentence in re.split(r"(?<=[.!?])\s+", text.lower()):
+        if "aqi" not in sentence and "air quality" not in sentence:
+            continue
+        for value, name in re.findall(rf"(\d+) \(({names})\)", sentence):
+            if name != _aqi_name(int(value)):
+                raise ValueError(f"AQI {value} is {_aqi_name(int(value))}, not {name}")
+        # "unhealthy air" is the name of the alert, not a category
+        found = [order.index(n) for n in re.findall(rf"\b({names})\b(?! air\b)", sentence)]
+        values = [v for v in known if re.search(rf"(?<![\d.]){v}(?![\d%°]|\.\d)", sentence)]
+        for n in found:
+            if not lowest <= n <= highest:
+                raise ValueError(f"AQI is never {order[n]} in the facts")
+        if found and values and max(found) < order.index(_aqi_name(max(values))):
+            raise ValueError(f"AQI {max(values)} is {_aqi_name(max(values))}, not {order[max(found)]}")
 
 
 def _wind_from(speed, direction):
@@ -99,6 +126,7 @@ def check_reply(reply, allowed, hazards):
     extra = llm.numbers(text) - llm.numbers(allowed) - {24.0}
     if extra:
         raise ValueError(f"numbers not in the facts: {sorted(extra)}")
+    check_aqi_names(f"{headline}. {body}", allowed)
     return {"headline": headline.strip(), "body": body.strip()}
 
 

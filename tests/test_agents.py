@@ -212,6 +212,17 @@ def test_report_must_name_the_alert_level():
     assert result["new_report"].iloc[0]["headline"] == "Extreme alert for Lahore: unhealthy air"
 
 
+def test_report_must_use_the_right_aqi_category():
+    facts = "AQI between 132 (unhealthy for sensitive groups) at 2 PM and 188 (unhealthy) at 11 AM."
+    for good in ("Unhealthy air, peak AQI 188 at 11 AM.", "AQI swings from 132 (unhealthy for sensitive groups) to 188 (unhealthy).",
+                 "Air quality is unhealthy, with an AQI of 188.", "AQI is 132. UV stays moderate."):
+        report.check_aqi_names(good, facts)
+    for bad in ("AQI runs from 132 to 188, both unhealthy for sensitive groups.", "AQI peaks at 188 (very unhealthy).",
+                "Air quality turns hazardous.", "AQI starts at 132 (unhealthy) and reaches 188 (unhealthy)."):
+        with pytest.raises(ValueError, match="AQI"):
+            report.check_aqi_names(bad, facts)
+
+
 def test_a_rejected_reply_is_explained_on_the_next_try():
     seen = []
     def send(model, system, user, *rest):

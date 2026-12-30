@@ -1,4 +1,6 @@
 import json
+import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,9 @@ import streamlit as st  # noqa: E402
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from agentweather import store  # noqa: E402
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "app"))
+import latest  # noqa: E402
 
 APP = str(Path(__file__).resolve().parents[1] / "app" / "dashboard.py")
 METRICS = ["aqi", "temperature_c", "precipitation_mm", "rain_probability", "humidity_pct",
@@ -50,7 +55,7 @@ def open_page(monkeypatch, data):
 
     monkeypatch.setattr(store, "load", load)
     monkeypatch.setattr(store, "_project", lambda: None)
-    st.cache_data.clear()
+    st.cache_resource.clear()
     app = AppTest.from_file(APP, default_timeout=30).run()
     assert not app.exception and not app.error
     html = app.get("iframe")[0].proto.srcdoc
@@ -102,3 +107,57 @@ def test_text_from_the_model_cannot_add_html(monkeypatch):
     made["weather_reports"]["headline"] = "</script><script>alert(1)</script>"
     html, data = open_page(monkeypatch, made)
     assert "<script>alert" not in html and data["report"]["headline"].startswith("</script>")
+
+
+def test_a_failed_load_shows_a_message(monkeypatch):
+    def broken(*args, **kwargs):
+        raise ConnectionError("no connection")
+
+    monkeypatch.setattr(store, "load", broken)
+    monkeypatch.setattr(store, "_project", type("P", (), {"cache_clear": lambda self: None, "__call__": lambda self: None})())
+    st.cache_resource.clear()
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    html = app.get("iframe")[0].proto.srcdoc
+    assert not app.exception and "The data could not be loaded" in html and "no connection" not in html
+
+
+def test_visitors_get_the_old_data_while_new_data_is_read(monkeypatch):
+    clock, reads, go, done = [1000.0], [], threading.Event(), threading.Event()
+
+    def collect():
+        if reads:  # every read after the first is held back until the test lets it go
+            go.wait(5)
+        reads.append(1)
+        return len(reads)
+
+    monkeypatch.setattr(latest.time, "time", lambda: clock[0])
+    keeper = latest.Latest(collect)
+    assert not keeper.ready() and keeper.get() == 1 and keeper.get() == 1 and len(reads) == 1
+
+    read = keeper._read_in_background
+    monkeypatch.setattr(keeper, "_read_in_background", lambda: (read(), done.set()))
+    clock[0] += latest.FRESH + 1
+    assert keeper.get() == 1 and keeper.get() == 1  # nobody waits, and only one read is started
+    go.set()
+    assert done.wait(5) and keeper.get() == 2 and len(reads) == 2
+
+    clock[0] += latest.USABLE + 1
+    assert not keeper.ready() and keeper.get() == 3  # too old to show
+
+
+def test_a_failed_background_read_keeps_the_old_data(monkeypatch):
+    clock, answers = [1000.0], iter(["old", ConnectionError("down"), "new"])
+
+    def collect():
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(latest.time, "time", lambda: clock[0])
+    monkeypatch.setattr(latest.threading, "Thread",
+                        lambda target, daemon: type("Now", (), {"start": staticmethod(target)}))
+    keeper = latest.Latest(collect)
+    assert keeper.get() == "old"
+    clock[0] += latest.FRESH + 1
+    assert keeper.get() == "old" and keeper.get() == "new"

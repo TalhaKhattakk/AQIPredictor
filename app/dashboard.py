@@ -12,6 +12,7 @@ APP = Path(__file__).resolve().parent
 sys.path[:0] = [str(APP), str(APP.parent / "src")]
 
 import page_data  # noqa: E402
+from latest import Latest  # noqa: E402
 from agentweather import store  # noqa: E402
 
 # the page fills the window and scrolls by itself
@@ -34,8 +35,7 @@ def use_streamlit_secrets():
         pass
 
 
-@st.cache_data(ttl="20min", show_spinner="Loading the latest Lahore data...")
-def load():
+def collect():
     try:
         return page_data.collect()
     except Exception:
@@ -43,24 +43,43 @@ def load():
         return page_data.collect()
 
 
-def build(data):
-    def read(name):
-        return (APP / "page" / name).read_text(encoding="utf-8")
+@st.cache_resource(show_spinner=False)
+def latest():
+    """One copy of the data for all visitors."""
+    return Latest(collect)
 
-    # "<" is escaped so no text in the data can close the script tag
-    payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    page = read("index.html").replace("/* style.css */", read("style.css")).replace("/* page.js */", read("page.js"))
+
+def fill(name, **parts):
+    """A page from app/page with its styles, photo and the given parts put in."""
+    def read(file):
+        return (APP / "page" / file).read_text(encoding="utf-8")
+
     photo = base64.b64encode((APP / "page" / "lahore.jpg").read_bytes()).decode()
-    return page.replace('src="lahore.jpg"', f'src="data:image/jpeg;base64,{photo}"').replace("/* data */", payload)
+    page = read(name).replace("/* style.css */", read("style.css")).replace("/* page.js */", read("page.js"))
+    page = page.replace('src="lahore.jpg"', f'src="data:image/jpeg;base64,{photo}"')
+    for part, text in parts.items():
+        page = page.replace(f"<!-- {part} -->", text).replace(f"/* {part} */", text)
+    return page
+
+
+def message(title, text, state="loading"):
+    return fill("loading.html", title=title, text=text, state=state)
+
+
+def build(data):
+    # "<" is escaped so no text in the data can close the script tag
+    return fill("index.html", data=json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
 
 
 st.set_page_config(page_title="LahoreHawa", page_icon=":material/air:", layout="wide")
 use_streamlit_secrets()
+st.html(FULL_SCREEN)
+screen = st.empty()
+if not latest().ready():
+    screen.iframe(message("Loading the latest data", "This can take up to a minute."), height=900)
 try:
-    html = build(load())
+    html = build(latest().get())
 except Exception as exc:
     print(f"dashboard: {type(exc).__name__}: {exc}", file=sys.stderr)
-    st.error("The data could not be loaded right now. Please try again in a few minutes.")
-else:
-    st.html(FULL_SCREEN)
-    st.iframe(html, height=900)
+    html = message("The data could not be loaded", "Please try again in a few minutes.", "failed")
+screen.iframe(html, height=900)

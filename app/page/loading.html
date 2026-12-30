@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LahoreHawa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=Noto+Nastaliq+Urdu:wght@600&display=swap">
+<style>/* style.css */</style>
+</head>
+<body>
+<header class="hero wait /* state */" id="hero">
+  <img class="photo" src="lahore.jpg" alt="">
+  <div class="top"><strong>LahoreHawa <span lang="ur" dir="rtl">لاہور ہوا</span></strong></div>
+  <div class="now" role="status">
+    <h1><!-- title --></h1>
+    <p><!-- text --></p>
+    <div class="bar"><i></i></div>
+  </div>
+</header>
+<script>
+const hour = +new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Karachi" }).format(new Date()) % 24;
+document.getElementById("hero").classList.toggle("night", hour < 6 || hour >= 18);
+</script>
+</body>
+</html>

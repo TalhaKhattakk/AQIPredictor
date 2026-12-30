@@ -1,3 +1,4 @@
 [theme]
 base = "light"
+backgroundColor = "#f5f5f7"
 primaryColor = "#257de0"

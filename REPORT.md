@@ -1,6 +1,6 @@
 # LahoreHawa: Project Report
 
-_Work in progress, last updated 29 December 2026._
+_Work in progress, last updated 30 December 2026._
 
 LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an internship project at 10Pearls. _Hawa_ is Urdu for air and wind.
 
@@ -294,7 +294,7 @@ Fixed rules decide whether there is an alert and how serious it is. The LLM only
 ### 6.4 Weather Report Agent
 Writes one news-style report on the first run after 5 AM in Lahore, and another after each new alert. It gets one fact sentence per metric (lowest, highest and when) plus the alerts, never the raw numbers.
 
-- **Checks:** the reply must be valid JSON with 60 to 230 words, cover all six metrics, name the level of the most serious alert, and contain no number that is not in the facts.
+- **Checks:** the reply must be valid JSON with 60 to 230 words, cover all six metrics, name the level of the most serious alert, contain no number that is not in the facts, and use the right category for each AQI value.
 - **Fallback:** same order as the Alert Agent (two tries per model), then a fixed report built from the fact sentences.
 - **Rain amount:** only hours with at least a 20% chance of rain, the limit of the rain alert, are added up. The rain model gives small amounts even for dry hours, which would otherwise add up to a false daily total.
 - **Prompt test on the live forecast of 24 Dec:** with the first prompt, 4 of 7 replies were rejected (three never named the "Extreme" alert, one left out rain). After the prompt asked for the alert first, and retries included the reason for the rejection, 6 of 6 were accepted on the first try.
@@ -339,7 +339,7 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 - **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. This first happened on 26 December (see 10.2).
 
 ## 9. Dashboard
-A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. Tables are kept for 20 minutes, so a visit does not load everything again. Not deployed yet.
+A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. The data is kept in memory for all visitors. When it is older than 20 minutes, it is still shown while newer data is read in the background. Only the first visit after a start, or after more than two hours without visits, has to wait. Reading the tables takes 15 to 35 seconds on the PC, and a loading screen is shown meanwhile. Later visits open in about 1 second. Not deployed yet.
 
 The photo at the top shows the Badshahi Mosque (by Aryan Ghauri, free under the Unsplash License). It is darker at night, and a coloured dot shows the current AQI level. Every chart, number and table has a short label that says what it shows. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
 
@@ -395,7 +395,7 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 
 **Texts.** All 30 messages of the 10 alerts name the hazard, the time and what to do, and follow the fixed advice. Their weak point is tense: two alerts describe a forecast as if it were happening now ("is present around Monday 9 PM").
 
-**A mistake in a weather report:** the report of 29 December calls an AQI of 188 "unhealthy for sensitive groups", but 188 is "unhealthy". The check on the text covers the numbers and the alert level, not the names of the AQI categories.
+**Wrong AQI categories in weather reports:** 4 of the first 18 reports called a day with an AQI of 168 to 205 "unhealthy for sensitive groups". That is the category of the lowest value, not of the highest. The check on the text covered the numbers and the alert level, but not the names of the categories. Since 30 December it compares every category with its AQI value, and the instructions to the model are clearer. On the 18 old reports the check rejects exactly the 4 wrong ones. 9 new test reports, written from old forecasts and including all 4 wrong cases, were right on the first try.
 
 ### 10.2 Drift detection
 **First real drift event:** on 26 December at 14:19 UTC, four metrics had recent errors above 1.5 times the validation error. The agent started a training run by itself, and the run finished without errors.
@@ -472,6 +472,8 @@ The alert went out with all three messages every time, within 4 seconds plus sho
 | 28 Dec | Version 2 was replaced by an identical version 3 after six minutes | A new version now needs a gain at least 0.1 points higher (5.4) |
 | 28 Dec | Alerts for rain and fog never fired | Weather outlook used for all metrics, and limits chosen on past forecasts (5.7, 6.3) |
 | 28 Dec | Drift check for rain always gave 0 in the dry season | Dry and wet hours are counted separately; test added (10.2) |
+| 29 Dec | Some weather reports named the wrong AQI category | Categories in the text are checked against the AQI values; tests added (10.1) |
+| 29 Dec | The dashboard opened slowly, and again every 20 minutes. Reading `forecast_ledger` takes 12 to 13 seconds however few rows are asked for, probably because every hourly save adds small files | Data kept in memory and refreshed in the background, with a loading screen for the first visit (9) |
 
 ## 12. Limitations and future work
 - **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.

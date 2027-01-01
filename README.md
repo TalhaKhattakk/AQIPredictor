@@ -9,6 +9,8 @@ rain), humidity, UV index and wind (speed and direction) for Lahore 24 hours ahe
 comes in every hour, the models are retrained every day, and four agents write the
 forecasts, alerts and a weather report, and watch for drift.
 
+**Live dashboard: [lahorehawa.streamlit.app](https://lahorehawa.streamlit.app)**
+
 Method, full results and known issues are in the [project report](REPORT.md).
 
 | Part | Tools |

@@ -5,7 +5,7 @@ _Work in progress, last updated 1 January 2027._
 LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an internship project at 10Pearls. _Hawa_ is Urdu for air and wind.
 
 **Repository:** https://github.com/TalhaKhattakk/AQIPredictor
-**Dashboard:** _not deployed yet_
+**Dashboard:** https://lahorehawa.streamlit.app
 **City:** Lahore, Pakistan (31.52° N, 74.36° E, Asia/Karachi)
 
 ---
@@ -13,7 +13,7 @@ LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an 
 ## 1. Summary
 LahoreHawa forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
 
-The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast: over the first 122 live hours the AQI forecast was off by 77 points on average, against 109 for the baseline (5.8). In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard's public link is still to come.
+The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast: over the first 122 live hours the AQI forecast was off by 77 points on average, against 109 for the baseline (5.8). In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard is online at https://lahorehawa.streamlit.app.
 
 ## 2. Data sources
 | Source | Used for | Live / history | Notes |
@@ -339,7 +339,9 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 - **Drift-triggered training:** the Drift Agent starts the same training workflow and passes the reason. This first happened on 26 December (see 10.2).
 
 ## 9. Dashboard
-A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. The data is kept in memory for all visitors. When it is older than 20 minutes, it is still shown while newer data is read in the background. Only the first visit after a start, or after more than two hours without visits, has to wait. Reading the tables takes 15 to 35 seconds on the PC, and a loading screen is shown meanwhile. Later visits open in about 1 second. Not deployed yet.
+A Streamlit app (`app/dashboard.py`) reads the tables from Hopsworks and shows them in our own page, written in HTML, CSS and JavaScript (`app/page/`). It never writes. The data is kept in memory for all visitors. When it is older than 20 minutes, it is still shown while newer data is read in the background. Only the first visit after a start, or after more than two hours without visits, has to wait. Reading the tables takes 15 to 35 seconds on the PC, and a loading screen is shown meanwhile. Later visits open in about 1 second.
+
+It runs on Streamlit Community Cloud at https://lahorehawa.streamlit.app and updates itself after every push to GitHub. The Hopsworks key is kept in Streamlit's secrets. After 12 hours without visits the app goes to sleep, and the next visitor has to wake it.
 
 The photo at the top shows the Badshahi Mosque (by Aryan Ghauri, free under the Unsplash License). It is darker at night, and a coloured dot shows the current AQI level. Every chart, number and table has a short label that says what it shows. The page also works on a phone. Text from the language model is always shown as plain text, so it cannot add code to the page.
 
@@ -475,6 +477,7 @@ The alert went out with all three messages every time, within 4 seconds plus sho
 | 29 Dec | Some weather reports named the wrong AQI category | Categories in the text are checked against the AQI values; tests added (10.1) |
 | 29 Dec | The dashboard opened slowly, and again every 20 minutes. Reading `forecast_ledger` takes 12 to 13 seconds however few rows are asked for | Data kept in memory and refreshed in the background, with a loading screen for the first visit (9) |
 | 1 Jan | Hourly runs grew from about 5 to between 30 and 40 minutes. Between 30 December and 1 January, 5 of 53 runs failed and 10 were stopped at the 40 minute limit | After each save, the Hopsworks library reads the table's whole commit history, one file at a time. Measured at about 1 second per earlier save, with 200 saves per table. Saving now reads only the newest 5 commits; test added. A real save with about 200 earlier ones took 85 seconds from the PC, and the rows were unchanged |
+| 1 Jan | The bars in the drift and SHAP charts were shifted and too short. Found while testing the live site | Since 30 December the loading screen's moving bar used the same style name as the chart bars. It now has its own name; test added |
 
 ## 12. Limitations and future work
 - **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.

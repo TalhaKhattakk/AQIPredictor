@@ -6,6 +6,7 @@ run the scripts from WSL. Reading works everywhere.
 
 import logging
 import time
+from contextlib import contextmanager
 from functools import lru_cache
 
 import pandas as pd
@@ -68,6 +69,38 @@ def _table(name):
     )
 
 
+@contextmanager
+def _short_history(created):
+    """Let Hopsworks read only the newest commits of a table while it saves.
+
+    After each save it reads the whole commit history, one file at a time, to find the
+    newest and the oldest commit. That takes about a second per earlier save, so it grew to
+    minutes per table. The creation time of the table stands in for the oldest commit.
+    """
+    try:
+        from deltalake import DeltaTable
+    except ImportError:  # not on Windows, where saving is not possible anyway
+        yield
+        return
+    full = DeltaTable.history
+    first = {"version": -1, "operation": "WRITE", "operationMetrics": {},
+             "timestamp": int(pd.Timestamp(created).timestamp() * 1000)}
+    DeltaTable.history = lambda table, limit=None: full(table, limit or 5) + ([] if limit else [first])
+    try:
+        yield
+    finally:
+        DeltaTable.history = full
+
+
+def _insert(name, df):
+    table = _table(name)
+    if table.id is None:  # a new table, its first save creates it
+        table.insert(df, wait=True)
+        return
+    with _short_history(table.created):
+        table.insert(df, wait=True)
+
+
 def save(name, df):
     """Insert rows. Rows with the same key are replaced, so reruns are safe."""
     if df.index.name == "time":
@@ -77,7 +110,7 @@ def save(name, df):
         time_id=df["time"].map(lambda t: int(t.timestamp()) // 3600).astype("int64"),
     )
     df = df.astype({c: "int64" for c in df.select_dtypes("int32").columns})
-    _retry(lambda: _table(name).insert(df, wait=True), f"saving {name}")
+    _retry(lambda: _insert(name, df), f"saving {name}")
     log.info("saved %d rows to %s", len(df), name)
 
 

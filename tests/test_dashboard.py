@@ -161,3 +161,8 @@ def test_a_failed_background_read_keeps_the_old_data(monkeypatch):
     assert keeper.get() == "old"
     clock[0] += latest.FRESH + 1
     assert keeper.get() == "old" and keeper.get() == "new"
+
+
+def test_the_loading_bar_does_not_restyle_the_chart_bars():
+    css = (Path(APP).parent / "page" / "style.css").read_text(encoding="utf-8")
+    assert ".loading-bar {" in css and "\n.bar " not in css

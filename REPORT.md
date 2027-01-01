@@ -13,7 +13,7 @@ LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an 
 ## 1. Summary
 LahoreHawa forecasts AQI, temperature, rain, humidity, UV index and wind for Lahore 24 hours ahead. GitHub Actions collects the data, trains the models daily and runs four LangGraph agents. Data, logs and models are kept in Hopsworks.
 
-The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast: over the first 122 live hours the AQI forecast was off by 77 points on average, against 109 for the baseline (5.8). In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard is online at https://lahorehawa.streamlit.app.
+The model in use beats the naive baseline (the value 24 hours ago) by 27.1% on average on validation and 33.1% on the 14 test days. Temperature, humidity and UV are forecast well, AQI and wind moderately, and rain amounts poorly. Extreme smog is still hard to forecast: over the first 190 live hours the AQI forecast was off by 56 points on average, against 78 for the baseline (5.8). In an evaluation of the agents, alerts for unhealthy air and strong sun worked, alerts for rain and fog had to be fixed and now catch about half of the days, and every LLM failure caused on purpose was handled. The dashboard is online at https://lahorehawa.streamlit.app.
 
 ## 2. Data sources
 | Source | Used for | Live / history | Notes |
@@ -261,7 +261,7 @@ All 122 finished AQI forecasts from 24 December to 29 December, 4 PM Lahore time
 - **A few hours cause most of the error.** The worst quarter of the hours makes up 60% of the total. The smog changed quickly: AQI fell from 500 to about 160 on 25 December and rose again to 404 on the 27th, and that second peak was missed.
 - **Extreme smog is forecast far too low.** Above AQI 300 the forecast is worse than the baseline. Such hours are rare in the two years of training data.
 - **Most of these forecasts are from version 1**, which could not see tomorrow's weather: 103 of 122, with an average error of 89 (baseline 120). The other 19 are from version 3, with an average error of 16 (baseline 48). Those 19 hours were calm, so this does not prove that the newer version handles smog better. On the earlier smog hours it was no better (5.6).
-- **Version 4 has no finished forecasts yet.** Its first ones can be checked from 30 December.
+- **Update of 1 January, 12 PM:** 190 forecasts are finished, with an average error of 56 against 78 for the baseline. By version: version 1 89 against 120 (103 hours), version 3 16 against 37 (39 hours), version 4 17 against 21 (48 hours, AQI 149 to 224). The air stayed fairly calm after 28 December, so version 4 has not been tested on extreme smog yet.
 
 ## 6. Agentic layer
 ### 6.1 Graph design and shared state
@@ -355,7 +355,7 @@ The photo at the top shows the Badshahi Mosque (by Aryan Ghauri, free under the 
 | EDA | the main charts from the EDA notebook |
 
 ## 10. Agent performance
-Live runs of 24 to 28 December, plus replays of past days to get enough cases. The numbers can be reproduced with `scripts/evaluate_agents.py`.
+Live runs from 24 December, plus replays of past days to get enough cases. The numbers can be reproduced with `scripts/evaluate_agents.py`.
 
 ### 10.1 Alert quality
 **Live alerts.** 10 alerts by 28 December: 9 for unhealthy air and 1 for fog risk. For 7 of them all 24 hours that followed are known, all about air:
@@ -411,7 +411,7 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 
 - **Retraining alone did not help.** The new forecaster was not better on validation, so version 1 stayed. The same model types with a few more days of data have the same blind spots.
 - **Second drift training:** the errors stayed high, so the agent started training again on 27 December at 16:19 UTC, once the 24-hour limit had passed. The result was version 3 (5.4). On 28 December temperature also passed the limit (1.6).
-- **No data drift was reported before 28 December.** Only the error check caught the problem, which is why both checks are needed. One reason was a fault in the rain check, found in the evaluation below. Since that was fixed, rain has been slightly above its limit in every check (0.45 to 0.48 against 0.44), because the week was wetter than usual. One input alone does not start training.
+- **No data drift was reported before 28 December.** Only the error check caught the problem, which is why both checks are needed. One reason was a fault in the rain check, found in the evaluation below. Since that was fixed, rain was slightly above its limit in every check up to 31 December (0.45 to 0.48 against 0.43 to 0.44), because the week was wetter than usual. One input alone does not start training.
 - **AQI:** over the first 75 finished forecasts the RMSE is 131, against 179 for the naive baseline and 34 on validation. The forecasts missed how fast the smog of 24 December cleared (AQI 169 against a forecast of 345 on the 25th at 16:00 UTC), and then a new peak on the 26th (403 against 168).
 
 **All checks up to 29 December:** the agent ran 18 times.
@@ -420,6 +420,8 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 |---|---|---|---|
 | Model drift | 136 | 32 | AQI 8, rain amount 8, chance of rain 8, UV index 6, temperature 2 |
 | Data drift | 144 | 4 | rain amount 4 |
+
+**All checks up to 1 January:** the agent ran 27 times and logged 400 scores. Model drift stayed at 32 above the limit, all before version 4. Data drift rose to 12, all for rain amount. No further training was started.
 
 **After a new version goes live** model drift cannot be judged at first. Forecasts are for 24 hours ahead, so version 4 (in use since 29 December) has its first results on 30 December and the 48 it needs on 1 January.
 
@@ -440,7 +442,7 @@ Cold, dry air and strong wind did not occur in this period, so their rules are o
 - **Model drift is sensitive:** on days the model was not trained on, 6 of 18 weeks had at least one metric above the 1.5 limit, mostly rain (up to 2.9) and AQI in the late December smog (3.4). The cost is an extra training run, at most one a day, and the champion/challenger rule keeps a model that is not better from going live.
 
 ### 10.3 LLM call failures
-32 live calls by 29 December (14 alerts and 18 weather reports), all accepted on the first try with the main model, typically in 0.8 seconds. As nothing failed live, failures were caused on purpose with an Extreme air alert:
+44 logged live calls by 1 January (19 for alerts and 25 for weather reports), all accepted on the first try with the main model, typically in 0.8 seconds. One more report was written in a run that was stopped before its log was saved. As nothing failed live, failures were caused on purpose with an Extreme air alert:
 
 | Failure | Calls | Logged as failed | Alert written by |
 |---|---|---|---|

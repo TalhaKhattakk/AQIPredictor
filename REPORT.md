@@ -1,6 +1,6 @@
 # LahoreHawa: Project Report
 
-_Work in progress, last updated 30 December 2026._
+_Work in progress, last updated 1 January 2027._
 
 LahoreHawa is the AgentWeather project for Lahore, built by Talha Khattak as an internship project at 10Pearls. _Hawa_ is Urdu for air and wind.
 
@@ -332,7 +332,7 @@ The price of fewer false alarms is that only large changes are flagged: the AQI 
 **Drift log** (`drift_log`, one row per check): time, metric, drift type, score, threshold, drifted or not, number of rows, detail, action.
 
 ## 8. Automation (CI/CD)
-- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. From 25 to 27 December this gave about one run an hour, all successful, with one hour skipped and filled in by the next run. Two runs failed (27 December, 22:07 UTC and 28 December, 16:07 UTC). Each time the next run started on time, and no hour is missing. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
+- **Feature pipeline** (`.github/workflows/hourly.yml`): updates the data and then runs the agents. It is meant to run every hour. GitHub's schedule starts it only every 4 to 5 hours, so since 25 Dec each run waits until 7 minutes past the next hour and starts the next one (`scripts/next_run.sh`). The schedule stays on to restart the chain if it breaks. From 25 to 27 December this gave about one run an hour, all successful, with one hour skipped and filled in by the next run. Two runs failed (27 December, 22:07 UTC and 28 December, 16:07 UTC). Each time the next run started on time, and no hour is missing. From 30 December more runs failed or hit the time limit, because saving had become slow (see 11). No hour of data was lost then either. It can also be started by hand with a "load all past data" option for the backfill. Each run first checks the API keys and logs in to Hopsworks, so a bad key fails in seconds.
 - **Keys:** stored as GitHub repository secrets, never in the code.
 - **First successful run:** 22 Dec 2026. The backfill saved 18,007 feature rows and 36,064 raw rows to Hopsworks. Reading them back gave one row per hour, matching the local copy.
 - **Training** (`.github/workflows/train.yml`): runs daily at 00:40 UTC (05:40 in Lahore) and can be started by hand with a reason. It reads the features from Hopsworks, trains all five models, applies the champion/challenger rule and uploads the scores and decision as a run artifact.
@@ -473,7 +473,8 @@ The alert went out with all three messages every time, within 4 seconds plus sho
 | 28 Dec | Alerts for rain and fog never fired | Weather outlook used for all metrics, and limits chosen on past forecasts (5.7, 6.3) |
 | 28 Dec | Drift check for rain always gave 0 in the dry season | Dry and wet hours are counted separately; test added (10.2) |
 | 29 Dec | Some weather reports named the wrong AQI category | Categories in the text are checked against the AQI values; tests added (10.1) |
-| 29 Dec | The dashboard opened slowly, and again every 20 minutes. Reading `forecast_ledger` takes 12 to 13 seconds however few rows are asked for, probably because every hourly save adds small files | Data kept in memory and refreshed in the background, with a loading screen for the first visit (9) |
+| 29 Dec | The dashboard opened slowly, and again every 20 minutes. Reading `forecast_ledger` takes 12 to 13 seconds however few rows are asked for | Data kept in memory and refreshed in the background, with a loading screen for the first visit (9) |
+| 1 Jan | Hourly runs grew from about 5 to between 30 and 40 minutes. Between 30 December and 1 January, 5 of 53 runs failed and 10 were stopped at the 40 minute limit | After each save, the Hopsworks library reads the table's whole commit history, one file at a time. Measured at about 1 second per earlier save, with 200 saves per table. Saving now reads only the newest 5 commits; test added. A real save with about 200 earlier ones took 85 seconds from the PC, and the rows were unchanged |
 
 ## 12. Limitations and future work
 - **Pollution data:** AQI comes from a model (Open-Meteo), not from a ground station in Lahore.
